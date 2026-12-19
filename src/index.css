@@ -1,0 +1,91 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* === Color tokens (Terukur dari screenshot /design) === */
+  --av-brand-pink: #D85F84;
+  --av-brand-pink-hover: #CE4778;
+  --av-brand-pink-active: #9A316B;
+  --av-brand-purple: #9E59B3;
+  --av-brand-purple-hover: #A157AF;
+  --av-brand-purple-active: #773483;
+  --av-brand-plum: #612B51;
+  --av-brand-rose: #AB517B;
+  --av-brand-muted: #815C6F;
+  --av-brand-focus-ring: #CF86AD;
+
+  --av-surface-white: #FFFFFF;
+  --av-surface-soft: #FFF4F8;
+  --av-surface-canvas-left: #F7D6E5;
+  --av-surface-canvas-right: #FCE5EC;
+  --av-surface-blush: #FBDFE8;
+  --av-surface-footer: #FBE5ED;
+  --av-surface-border: #ECCBD7;
+
+  --av-admin-active: #E0257D;
+  --av-admin-sidebar-top: #FAC1D6;
+  --av-admin-sidebar-mid: #FACFDF;
+  --av-admin-sidebar-bot: #F9DEE9;
+  --av-admin-bg-top: #F1EFF0;
+  --av-admin-bg-bot: #F9E1EB;
+  --av-admin-card-border: #F4B7CA;
+  --av-admin-coral: #E5848B;
+
+  --av-ink-pure: #000000;
+  --av-ink-base: #1A1A1A;
+  --av-ink-placeholder: #ADADAD;
+
+  /* === Gradients (endpoint Terukur, sudut/stop Perkiraan) === */
+  --av-gradient-brand: linear-gradient(90deg, #D85F84 0%, #9E59B3 100%);
+  --av-gradient-brand-hover: linear-gradient(90deg, #CE4778 0%, #A157AF 100%);
+  --av-gradient-brand-active: linear-gradient(90deg, #9A316B 0%, #773483 100%);
+  --av-gradient-admin-login-btn: linear-gradient(90deg, #DE8293 0%, #CB82A4 50%, #AB81B9 100%);
+  --av-gradient-admin-login-bg: linear-gradient(180deg, #FEF5FD 0%, #F8E1EA 35%, #F1CDD6 70%, #EBB8C2 100%);
+  --av-gradient-admin-sidebar: linear-gradient(180deg, #FAC1D6 0%, #FACFDF 55%, #F9DEE9 100%);
+  --av-gradient-customer-bg: linear-gradient(120deg, #FFF5F8 0%, #FCE5EC 60%, #F7D6E5 100%);
+
+  /* === Typography (Perkiraan) === */
+  --av-font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* === Radius & Shadow (Perkiraan) === */
+  --av-radius-sm: 10px;
+  --av-radius-md: 12px;
+  --av-radius-lg: 16px;
+  --av-radius-xl: 24px;
+  --av-shadow-card: 0 4px 16px -2px rgba(158, 89, 179, 0.08), 0 1px 3px rgba(26, 26, 26, 0.04);
+  --av-shadow-button: 0 4px 12px -2px rgba(158, 89, 179, 0.28);
+  --av-shadow-focus: 0 0 0 3px rgba(207, 134, 173, 0.35);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--av-font-sans);
+    color: var(--av-ink-base);
+    background-color: var(--av-surface-soft);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Tabular numerals untuk konsistensi harga Rupiah */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Shimmer untuk skeleton loading state */
+@keyframes av-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.av-skeleton {
+  background: linear-gradient(90deg, #FCE4EC 25%, #FFF4F8 50%, #FCE4EC 75%);
+  background-size: 200% 100%;
+  animation: av-shimmer 1.4s ease-in-out infinite;
+}
