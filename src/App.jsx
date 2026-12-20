@@ -27,10 +27,13 @@ import PaymentMethods from './pages/PaymentMethods.jsx'
 import Security from './pages/Security.jsx'
 import HelpSupport from './pages/HelpSupport.jsx'
 import Notifications from './pages/Notifications.jsx'
+import CustomRequests from './pages/CustomRequests.jsx'
 import AdminLogin from './pages/admin/AdminLogin.jsx'
 import AdminDashboard from './pages/admin/AdminDashboard.jsx'
 import AdminStocks from './pages/admin/AdminStocks.jsx'
 import AdminOrders from './pages/admin/AdminOrders.jsx'
+import AdminPromos from './pages/admin/AdminPromos.jsx'
+import AdminCustomRequests from './pages/admin/AdminCustomRequests.jsx'
 import AdminCustomers from './pages/admin/AdminCustomers.jsx'
 import AdminSettings from './pages/admin/AdminSettings.jsx'
 import Styleguide from './pages/Styleguide.jsx'
@@ -147,6 +150,7 @@ export default function App() {
             <Route index element={<Profile />} />
             <Route path="orders" element={<OrderHistory />} />
             <Route path="orders/:orderId" element={<OrderDetail />} />
+            <Route path="custom-requests" element={<CustomRequests />} />
             <Route path="addresses" element={<Addresses />} />
             <Route path="payments" element={<PaymentMethods />} />
             <Route path="security" element={<Security />} />
@@ -195,6 +199,8 @@ export default function App() {
           <Route index element={<AdminDashboard />} />
           <Route path="stocks" element={<AdminStocks />} />
           <Route path="orders" element={<AdminOrders />} />
+          <Route path="promos" element={<AdminPromos />} />
+          <Route path="custom-requests" element={<AdminCustomRequests />} />
           <Route path="customers" element={<AdminCustomers />} />
           <Route path="settings" element={<AdminSettings />} />
         </Route>

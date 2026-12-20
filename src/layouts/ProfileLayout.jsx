@@ -8,6 +8,7 @@ import { useToastStore } from '../store/toastStore.js'
 const PROFILE_MENU = [
   { to: '/profile', label: 'Profile', end: true },
   { to: '/profile/orders', label: 'Order History', end: false },
+  { to: '/profile/custom-requests', label: 'Request Custom Figure', end: false },
   { to: '/profile/addresses', label: 'Alamat Pengiriman', end: true },
   { to: '/profile/payments', label: 'Metode Pembayaran', end: true },
   { to: '/profile/security', label: 'Keamanan', end: true },
@@ -17,6 +18,7 @@ const PROFILE_MENU = [
 function getBreadcrumbLabel(pathname) {
   if (pathname.startsWith('/profile/orders/')) return { parent: 'Order History', parentTo: '/profile/orders', current: 'Order Detail' }
   if (pathname === '/profile/orders') return { current: 'Order History' }
+  if (pathname === '/profile/custom-requests') return { current: 'Request Custom Figure' }
   if (pathname === '/profile/addresses') return { current: 'Alamat Pengiriman' }
   if (pathname === '/profile/payments') return { current: 'Metode Pembayaran' }
   if (pathname === '/profile/security') return { current: 'Keamanan' }
@@ -72,8 +74,16 @@ export default function ProfileLayout() {
         <aside className="lg:col-span-3">
           <div className="rounded-av-lg border border-surface-border-soft bg-surface-white p-5 shadow-av-card lg:sticky lg:top-24">
             <div className="flex items-center gap-3 lg:flex-col lg:items-start lg:gap-0">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-av-pill bg-ink-base text-white">
-                <User className="h-6 w-6" />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-av-pill bg-ink-base text-white">
+                {user?.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name || 'Avatar'}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <User className="h-6 w-6" />
+                )}
               </div>
               <div className="min-w-0 lg:mt-3">
                 <p className="truncate text-body font-bold text-ink-base">

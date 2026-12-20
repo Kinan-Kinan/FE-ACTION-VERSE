@@ -169,6 +169,49 @@ export const useAuthStore = create(
         }
       },
 
+      uploadAvatar: async (file, { useAdminToken = false } = {}) => {
+        try {
+          const formData = new FormData()
+          formData.append('avatar', file)
+          const { data } = await api.post('/profile/avatar', formData, {
+            useAdminToken,
+            headers: { 'Content-Type': 'multipart/form-data' },
+          })
+          const payload = data?.data || {}
+          const updated = toPublicUser(payload.user || payload)
+          if (useAdminToken) {
+            set({ adminUser: updated })
+          } else {
+            set({ user: updated })
+          }
+          return { ok: true, user: updated }
+        } catch (err) {
+          return {
+            ok: false,
+            error: getApiErrorMessage(err, 'Gagal mengunggah foto profil.'),
+          }
+        }
+      },
+
+      deleteAvatar: async ({ useAdminToken = false } = {}) => {
+        try {
+          const { data } = await api.delete('/profile/avatar', { useAdminToken })
+          const payload = data?.data || {}
+          const updated = toPublicUser(payload.user || payload)
+          if (useAdminToken) {
+            set({ adminUser: updated })
+          } else {
+            set({ user: updated })
+          }
+          return { ok: true, user: updated }
+        } catch (err) {
+          return {
+            ok: false,
+            error: getApiErrorMessage(err, 'Gagal menghapus foto profil.'),
+          }
+        }
+      },
+
       logout: async () => {
         try {
           await api.post('/auth/logout')

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Camera, Trash2, User } from 'lucide-react'
 import { Button, Input } from '../components/index.js'
 import { formatRupiah } from '../lib/format.js'
 import { useAuthStore } from '../store/authStore.js'
@@ -13,15 +14,17 @@ import { useToastStore } from '../store/toastStore.js'
  */
 export default function Profile() {
   const navigate = useNavigate()
-  const { user, updateProfile } = useAuthStore()
+  const { user, updateProfile, uploadAvatar, deleteAvatar } = useAuthStore()
   const orders = useOrderStore((s) => s.orders)
   const fetchOrders = useOrderStore((s) => s.fetchOrders)
   const wishlistCount = useWishlistStore((s) => s.ids.length)
   const pushToast = useToastStore((s) => s.push)
+  const fileInputRef = useRef(null)
 
   const [name, setName] = useState(user?.name || '')
   const [phone, setPhone] = useState(user?.phone || '')
   const [error, setError] = useState('')
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
 
   useEffect(() => {
     fetchOrders()
@@ -54,6 +57,53 @@ export default function Profile() {
     })
   }
 
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      pushToast({
+        variant: 'error',
+        title: 'Format tidak didukung',
+        message: 'Gunakan gambar JPG, PNG, atau WEBP.',
+      })
+      return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      pushToast({
+        variant: 'error',
+        title: 'Ukuran terlalu besar',
+        message: 'Ukuran foto profil maksimal 2 MB.',
+      })
+      return
+    }
+
+    setUploadingAvatar(true)
+    const res = await uploadAvatar(file)
+    setUploadingAvatar(false)
+    if (res.ok) {
+      pushToast({
+        variant: 'success',
+        title: 'Foto profil diperbarui',
+        message: 'Foto profil berhasil disimpan.',
+      })
+    } else {
+      pushToast({ variant: 'error', title: 'Gagal upload foto', message: res.error })
+    }
+  }
+
+  const handleDeleteAvatar = async () => {
+    setUploadingAvatar(true)
+    const res = await deleteAvatar()
+    setUploadingAvatar(false)
+    if (res.ok) {
+      pushToast({ variant: 'success', title: 'Foto profil dihapus' })
+    } else {
+      pushToast({ variant: 'error', title: 'Gagal menghapus foto', message: res.error })
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -82,6 +132,56 @@ export default function Profile() {
       {/* Personal Information */}
       <section className="rounded-av-lg border border-surface-border-soft bg-surface-white p-card-p shadow-av-card">
         <h2 className="text-h3 font-bold text-ink-base">Personal Information</h2>
+
+        {/* Foto Profil (F-01) */}
+        <div className="mt-4 flex flex-wrap items-center gap-4 border-b border-surface-border-soft pb-5">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-av-pill border-2 border-brand-rose/40 bg-surface-soft text-brand-rose">
+            {user?.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={user.name || 'Avatar'}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <User className="h-8 w-8" />
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={handleAvatarChange}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={uploadingAvatar}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Camera className="mr-1.5 h-4 w-4" />
+              {uploadingAvatar ? 'Mengunggah...' : 'Ganti Foto Profil'}
+            </Button>
+            {user?.avatarUrl && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={uploadingAvatar}
+                onClick={handleDeleteAvatar}
+              >
+                <Trash2 className="mr-1.5 h-4 w-4 text-red-500" />
+                Hapus Foto
+              </Button>
+            )}
+            <p className="w-full text-caption text-ink-muted">
+              Format JPG, PNG, atau WEBP (maks. 2 MB).
+            </p>
+          </div>
+        </div>
+
         <form onSubmit={handleSave} className="mt-4 space-y-4">
           <Input
             label="Name"

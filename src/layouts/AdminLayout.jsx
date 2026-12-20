@@ -3,10 +3,12 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   LayoutGrid,
   LogOut,
+  Megaphone,
   Menu,
   MessageCircle,
   Settings,
   ShoppingCart,
+  Sparkles,
   TrendingUp,
   X,
 } from 'lucide-react'
@@ -18,6 +20,8 @@ const ADMIN_MENU = [
   { to: '/admin', label: 'Dashboard', icon: LayoutGrid, end: true },
   { to: '/admin/orders', label: 'Orders', icon: ShoppingCart, end: false },
   { to: '/admin/stocks', label: 'Stocks', icon: TrendingUp, end: false },
+  { to: '/admin/promos', label: 'Promos', icon: Megaphone, end: false },
+  { to: '/admin/custom-requests', label: 'Custom Requests', icon: Sparkles, end: false },
   { to: '/admin/customers', label: 'Customers', icon: MessageCircle, end: false },
   { to: '/admin/settings', label: 'Settings', icon: Settings, end: false },
 ]
