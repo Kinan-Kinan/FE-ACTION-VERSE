@@ -31,28 +31,26 @@ export default function OrderHistory() {
   const [searchParams, setSearchParams] = useSearchParams()
   const user = useAuthStore((s) => s.user)
   const orders = useOrderStore((s) => s.orders)
+  const fetchOrders = useOrderStore((s) => s.fetchOrders)
+  const storeLoading = useOrderStore((s) => s.isLoading)
 
   const initialTab = searchParams.get('status')?.toUpperCase() || 'ALL'
   const [activeTab, setActiveTab] = useState(
     STATUS_TABS.some((t) => t.key === initialTab) ? initialTab : 'ALL',
   )
-  const [isLoading, setIsLoading] = useState(false)
   const [hasError, setHasError] = useState(searchParams.get('error') === '1')
 
   useEffect(() => {
     setHasError(searchParams.get('error') === '1')
-    setIsLoading(true)
-    const timer = setTimeout(() => setIsLoading(false), 180)
-    return () => clearTimeout(timer)
-  }, [activeTab, searchParams])
+    fetchOrders(activeTab)
+  }, [activeTab, searchParams, fetchOrders])
+
+  const isLoading = storeLoading
 
   const filteredOrders = useMemo(() => {
-    const mine = orders.filter(
-      (o) => !user || o.userId === user.id || o.userId === 'cust-001' || o.userId === 'guest',
-    )
-    if (activeTab === 'ALL') return mine
-    return mine.filter((o) => o.status === activeTab)
-  }, [orders, user, activeTab])
+    if (activeTab === 'ALL') return orders
+    return orders.filter((o) => o.status === activeTab)
+  }, [orders, activeTab])
 
   const handleTabChange = (key) => {
     setActiveTab(key)

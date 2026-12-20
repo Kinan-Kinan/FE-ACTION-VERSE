@@ -12,6 +12,7 @@ import {
 } from '../components/index.js'
 import { getVariantPrice } from '../data/products.js'
 import { useProductStore } from '../store/productStore.js'
+import { useAuthStore } from '../store/authStore.js'
 import { formatRupiah } from '../lib/format.js'
 import { useCartStore } from '../store/cartStore.js'
 import { useWishlistStore } from '../store/wishlistStore.js'
@@ -28,6 +29,8 @@ export default function ProductDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const products = useProductStore((s) => s.products)
+  const fetchProductById = useProductStore((s) => s.fetchProductById)
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const addItem = useCartStore((s) => s.addItem)
   const { ids: wishlistIds, toggle: toggleWishlist } = useWishlistStore()
   const pushToast = useToastStore((s) => s.push)
@@ -38,18 +41,27 @@ export default function ProductDetail() {
   const [quantity, setQuantity] = useState(1)
   const [activeTab, setActiveTab] = useState('description')
 
-  const product = useMemo(() => products.find((p) => p.id === id) || null, [products, id])
+  const product = useMemo(
+    () =>
+      products.find((p) => String(p.id) === String(id) || p.slug === String(id)) || null,
+    [products, id],
+  )
 
   useEffect(() => {
+    let active = true
     setIsLoading(true)
     setActiveImageIdx(0)
     setEdition('Standard')
     setQuantity(1)
     setActiveTab('description')
     window.scrollTo({ top: 0, behavior: 'smooth' })
-    const timer = setTimeout(() => setIsLoading(false), 180)
-    return () => clearTimeout(timer)
-  }, [id])
+    fetchProductById(id).finally(() => {
+      if (active) setIsLoading(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [id, fetchProductById])
 
   const relatedProducts = useMemo(() => {
     if (!product) return []
@@ -101,32 +113,72 @@ export default function ProductDetail() {
     )
   }
 
-  const gallery = product.galleryLabels?.length
-    ? product.galleryLabels
-    : ['Front View', 'Detail View', 'Side View', 'Base View']
-  const displayPrice = getVariantPrice(product, edition)
-  const isWishlisted = wishlistIds.includes(product.id)
-  const outOfStock = product.stock <= 0
+  const productImages = product.images?.length ? product.images : []
+  const gallery = productImages.length
+    ? productImages.map((img, i) => img.imageUrl || `Photo ${i + 1}`)
+    : product.galleryLabels?.length
+      ? product.galleryLabels
+      : ['Front View', 'Detail View', 'Side View', 'Base View']
 
-  const handleToggleWishlist = (target = product) => {
-    const added = toggleWishlist(target.id)
-    pushToast({
-      variant: added ? 'success' : 'info',
-      title: added ? 'Ditambahkan ke Wishlist' : 'Dihapus dari Wishlist',
-      message: target.name,
-    })
+  const variants = product.variants?.length
+    ? product.variants
+    : EDITIONS.map((ed) => ({
+        name: ed,
+        price: getVariantPrice(product, ed),
+        stock: product.stock,
+      }))
+  const activeVariant =
+    variants.find((v) => v.name.toLowerCase() === edition.toLowerCase()) || variants[0]
+  const displayPrice = activeVariant ? activeVariant.price : getVariantPrice(product, edition)
+  const variantStock = activeVariant ? activeVariant.stock : product.stock
+  const isWishlisted = wishlistIds.includes(product.id)
+  const outOfStock = variantStock <= 0
+
+  const handleToggleWishlist = async (target = product) => {
+    if (!isAuthenticated) {
+      pushToast({
+        variant: 'info',
+        title: 'Login diperlukan',
+        message: 'Silakan login untuk menyimpan produk ke Wishlist.',
+      })
+      navigate('/login')
+      return
+    }
+    try {
+      const added = await toggleWishlist(target.id)
+      pushToast({
+        variant: added ? 'success' : 'info',
+        title: added ? 'Ditambahkan ke Wishlist' : 'Dihapus dari Wishlist',
+        message: target.name,
+      })
+    } catch {
+      pushToast({ variant: 'error', title: 'Gagal memperbarui wishlist' })
+    }
   }
 
-  const handleAddToCart = () => {
-    const res = addItem(product, edition, quantity)
+  const handleAddToCart = async () => {
+    if (!isAuthenticated) {
+      pushToast({
+        variant: 'info',
+        title: 'Login diperlukan',
+        message: 'Silakan login untuk menambahkan produk ke keranjang.',
+      })
+      navigate('/login', { state: { from: { pathname: `/products/${product.id}` } } })
+      return
+    }
+    const res = await addItem(product, activeVariant || edition, quantity)
     if (!res.ok) {
-      pushToast({ variant: 'error', title: 'Stok habis', message: product.name })
+      pushToast({
+        variant: 'error',
+        title: 'Gagal menambahkan ke keranjang',
+        message: res.error || product.name,
+      })
       return
     }
     pushToast({
-      variant: res.hitMax ? 'warning' : 'success',
-      title: res.hitMax ? 'Batas stok tercapai' : 'Ditambahkan ke Keranjang',
-      message: `${product.name} (${edition}) × ${res.quantity}`,
+      variant: 'success',
+      title: 'Ditambahkan ke Keranjang',
+      message: `${product.name} (${activeVariant?.name || edition}) × ${res.quantity}`,
     })
   }
 
@@ -152,42 +204,51 @@ export default function ProductDetail() {
       <section className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
         {/* Gallery */}
         <div className="lg:col-span-6">
-          <div className="flex aspect-square w-full flex-col items-center justify-center rounded-av-lg border border-surface-border-soft bg-product-placeholder-bg p-6 text-center shadow-av-card sm:aspect-[4/3]">
-            <span className="text-body font-bold tracking-widest text-ink-plum/85">
-              ACTIONVERSE
-            </span>
-            <span className="mt-1.5 text-caption tracking-wider text-ink-muted">
-              FIGURE / STATUE
-            </span>
-            <span className="mt-3 rounded-av-pill bg-white/60 px-3 py-1 text-micro font-semibold text-brand-plum">
-              {gallery[activeImageIdx]}
-            </span>
+          <div className="flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-av-lg border border-surface-border-soft bg-product-placeholder-bg text-center shadow-av-card sm:aspect-[4/3]">
+            {productImages[activeImageIdx]?.imageUrl ? (
+              <img
+                src={productImages[activeImageIdx].imageUrl}
+                alt={product.name}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="p-6">
+                <span className="block text-body font-bold tracking-widest text-ink-plum/85">
+                  ACTIONVERSE
+                </span>
+                <span className="mt-1.5 block text-caption tracking-wider text-ink-muted">
+                  FIGURE / STATUE
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="mt-3 grid grid-cols-4 gap-3">
             {gallery.map((label, idx) => {
               const active = idx === activeImageIdx
+              const thumbUrl = productImages[idx]?.imageUrl
               return (
                 <button
-                  key={label}
+                  key={`${label}-${idx}`}
                   type="button"
                   onClick={() => setActiveImageIdx(idx)}
-                  aria-label={`Lihat gambar ${label}`}
+                  aria-label={`Lihat gambar ${idx + 1}`}
                   aria-pressed={active}
                   className={[
-                    'flex aspect-square flex-col items-center justify-center rounded-av-md bg-product-placeholder-bg p-2 text-center transition',
+                    'flex aspect-square flex-col items-center justify-center overflow-hidden rounded-av-md bg-product-placeholder-bg text-center transition',
                     'focus-visible:outline-none focus-visible:shadow-av-focus',
                     active
                       ? 'border-2 border-brand-focus-ring shadow-av-card'
                       : 'border border-surface-border-soft opacity-80 hover:opacity-100',
                   ].join(' ')}
                 >
-                  <span className="text-[9px] font-bold tracking-wider text-ink-plum/80">
-                    ACTIONVERSE
-                  </span>
-                  <span className="mt-0.5 text-[9px] text-ink-muted line-clamp-1">
-                    {label}
-                  </span>
+                  {thumbUrl ? (
+                    <img src={thumbUrl} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <span className="p-2 text-[9px] font-bold tracking-wider text-ink-plum/80">
+                      ACTIONVERSE
+                    </span>
+                  )}
                 </button>
               )
             })}
@@ -244,7 +305,7 @@ export default function ProductDetail() {
               <Badge variant="outOfStock">Out of Stock</Badge>
             ) : (
               <p className="text-caption font-medium text-ink-muted">
-                Stock: <span className="tabular-nums font-semibold text-ink-base">{product.stock}</span> left
+                Stock: <span className="tabular-nums font-semibold text-ink-base">{variantStock}</span> left
               </p>
             )}
           </div>
@@ -255,15 +316,17 @@ export default function ProductDetail() {
           <div className="mt-6">
             <p className="mb-2.5 text-body-sm font-semibold text-ink-base">Choose edition</p>
             <div className="flex flex-wrap gap-3">
-              {EDITIONS.map((ed) => {
-                const active = edition === ed
-                const edPrice = getVariantPrice(product, ed)
+              {variants.map((v) => {
+                const active = (activeVariant?.name || edition) === v.name
                 return (
                   <button
-                    key={ed}
+                    key={v.id || v.name}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setEdition(ed)}
+                    onClick={() => {
+                      setEdition(v.name)
+                      setQuantity(1)
+                    }}
                     className={[
                       'min-w-[128px] rounded-av-sm border px-5 py-2.5 text-left transition',
                       'focus-visible:outline-none focus-visible:shadow-av-focus',
@@ -272,9 +335,9 @@ export default function ProductDetail() {
                         : 'border-surface-border-soft bg-surface-white text-ink-base hover:border-surface-border hover:bg-surface-soft',
                     ].join(' ')}
                   >
-                    <span className="block text-body-sm font-semibold">{ed}</span>
+                    <span className="block text-body-sm font-semibold">{v.name}</span>
                     <span className="block tabular-nums text-micro font-normal text-ink-muted">
-                      {formatRupiah(edPrice)}
+                      {formatRupiah(v.price)} · Stok {v.stock}
                     </span>
                   </button>
                 )
@@ -288,7 +351,7 @@ export default function ProductDetail() {
               <QuantityStepper
                 value={quantity}
                 min={1}
-                max={product.stock}
+                max={variantStock}
                 onChange={setQuantity}
               />
             )}

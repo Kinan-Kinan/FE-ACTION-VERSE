@@ -75,7 +75,7 @@ export default function Navbar({
           aria-label="ActionVerse Beranda"
           className="shrink-0 rounded-av-xs focus-visible:outline-none focus-visible:shadow-av-focus"
         >
-          <ActionVerseMark size={38} />
+          <ActionVerseMark size={56} />
         </Link>
 
         {/* Search bar */}

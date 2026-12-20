@@ -1,33 +1,53 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MoreHorizontal, Search, X } from 'lucide-react'
 import { Badge, Button, EmptyState, Input } from '../../components/index.js'
+import { api } from '../../lib/api.js'
 import { formatRupiah } from '../../lib/format.js'
-import { useAuthStore } from '../../store/authStore.js'
 import { useOrderStore } from '../../store/orderStore.js'
 
 /**
- * Halaman Admin Customers — mengikuti 111805.png
+ * Halaman Admin Customers — terhubung penuh ke `GET /api/v1/admin/customers`.
  */
 export default function AdminCustomers() {
-  const users = useAuthStore((s) => s.users)
-  const orders = useOrderStore((s) => s.orders)
+  const [customers, setCustomers] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const { adminOrders, fetchAdminOrders } = useOrderStore()
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState(null)
 
+  useEffect(() => {
+    let active = true
+    fetchAdminOrders()
+    api
+      .get('/admin/customers', { params: { limit: 100 }, useAdminToken: true })
+      .then(({ data }) => {
+        if (active && Array.isArray(data?.data)) {
+          setCustomers(data.data)
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [fetchAdminOrders])
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return users
-    return users.filter(
+    if (!q) return customers
+    return customers.filter(
       (u) =>
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.id.toLowerCase().includes(q),
+        String(u.name || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.customer_code || u.id).toLowerCase().includes(q),
     )
-  }, [users, search])
+  }, [customers, search])
 
-  const selectedCustomer = users.find((u) => u.id === selectedId) || null
+  const selectedCustomer = customers.find((u) => u.id === selectedId) || null
   const customerOrders = selectedCustomer
-    ? orders.filter((o) => o.userId === selectedCustomer.id)
+    ? adminOrders.filter((o) => String(o.userId) === String(selectedCustomer.id))
     : []
 
   return (
@@ -46,7 +66,9 @@ export default function AdminCustomers() {
       </div>
 
       <div className="overflow-hidden rounded-av-md border-2 border-admin-card-border bg-surface-white shadow-av-admin-card">
-        {filtered.length === 0 ? (
+        {isLoading ? (
+          <div className="p-6 text-caption text-ink-muted">Memuat daftar pelanggan...</div>
+        ) : filtered.length === 0 ? (
           <div className="p-6">
             <EmptyState
               title="Pelanggan tidak ditemukan"
@@ -65,42 +87,43 @@ export default function AdminCustomers() {
                   <th className="px-5 py-3.5 font-bold">Customer</th>
                   <th className="px-5 py-3.5 font-bold">Email</th>
                   <th className="px-5 py-3.5 font-bold">Orders</th>
+                  <th className="px-5 py-3.5 font-bold">Total Belanja</th>
                   <th className="px-5 py-3.5 text-center font-bold">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((customer, idx) => {
-                  const count = orders.filter((o) => o.userId === customer.id).length
-                  return (
-                    <tr
-                      key={customer.id}
-                      className={`border-b border-ink-pure/15 last:border-b-0 ${
-                        idx % 2 === 1 ? 'bg-admin-stripe' : 'bg-surface-white'
-                      }`}
-                    >
-                      <td className="px-5 py-3.5 font-mono text-caption font-semibold uppercase text-ink-pure">
-                        {customer.id}
-                      </td>
-                      <td className="px-5 py-3.5 font-semibold text-ink-pure">
-                        {customer.name}
-                      </td>
-                      <td className="px-5 py-3.5 text-ink-muted">{customer.email}</td>
-                      <td className="px-5 py-3.5 tabular-nums font-semibold text-ink-pure">
-                        {count}
-                      </td>
-                      <td className="px-5 py-3.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedId(customer.id)}
-                          aria-label={`Detail ${customer.name}`}
-                          className="inline-flex items-center justify-center rounded-av-xs p-2 text-ink-pure transition hover:bg-admin-pill hover:text-admin-active-prd"
-                        >
-                          <MoreHorizontal className="h-5 w-5" />
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
+                {filtered.map((customer, idx) => (
+                  <tr
+                    key={customer.id}
+                    className={`border-b border-ink-pure/15 last:border-b-0 ${
+                      idx % 2 === 1 ? 'bg-admin-stripe' : 'bg-surface-white'
+                    }`}
+                  >
+                    <td className="px-5 py-3.5 font-mono text-caption font-semibold uppercase text-ink-pure">
+                      {customer.customer_code || `CUST-${String(customer.id).padStart(4, '0')}`}
+                    </td>
+                    <td className="px-5 py-3.5 font-semibold text-ink-pure">
+                      {customer.name}
+                    </td>
+                    <td className="px-5 py-3.5 text-ink-muted">{customer.email}</td>
+                    <td className="px-5 py-3.5 tabular-nums font-semibold text-ink-pure">
+                      {customer.total_orders ?? customer.totalOrders ?? 0}
+                    </td>
+                    <td className="px-5 py-3.5 tabular-nums font-semibold text-brand-rose">
+                      {formatRupiah(customer.total_spent ?? customer.totalSpent ?? 0)}
+                    </td>
+                    <td className="px-5 py-3.5 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(customer.id)}
+                        aria-label={`Detail ${customer.name}`}
+                        className="inline-flex items-center justify-center rounded-av-xs p-2 text-ink-pure transition hover:bg-admin-pill hover:text-admin-active-prd"
+                      >
+                        <MoreHorizontal className="h-5 w-5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

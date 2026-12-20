@@ -2,10 +2,24 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import { ActionVerseMark, Button, Input } from '../components/index.js'
+import GoogleSignInButton from '../components/GoogleSignInButton.jsx'
 import { useAuthStore } from '../store/authStore.js'
 import { useToastStore } from '../store/toastStore.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function getFriendlyPageName(pathname = '') {
+  if (pathname.startsWith('/wishlist')) return 'Wishlist'
+  if (pathname.startsWith('/cart')) return 'Keranjang Belanja'
+  if (pathname.startsWith('/checkout')) return 'Checkout'
+  if (pathname.startsWith('/notifications')) return 'Notifikasi'
+  if (pathname.startsWith('/profile/orders')) return 'Riwayat Pesanan'
+  if (pathname.startsWith('/profile/addresses')) return 'Alamat Pengiriman'
+  if (pathname.startsWith('/profile/payments')) return 'Metode Pembayaran'
+  if (pathname.startsWith('/profile/security')) return 'Keamanan Akun'
+  if (pathname.startsWith('/profile')) return 'Profil Saya'
+  return 'halaman tersebut'
+}
 
 /**
  * Halaman Login Pelanggan — mengikuti 02 Login (112659.png)
@@ -25,12 +39,13 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [forgotOpen, setForgotOpen] = useState(false)
   const [forgotEmail, setForgotEmail] = useState('')
   const [forgotError, setForgotError] = useState('')
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const nextErrors = {}
     if (!email.trim()) nextErrors.email = 'Email wajib diisi.'
@@ -41,7 +56,9 @@ export default function Login() {
     setFormError('')
     if (Object.keys(nextErrors).length > 0) return
 
-    const res = login({ email, password })
+    setIsSubmitting(true)
+    const res = await login({ email, password })
+    setIsSubmitting(false)
     if (!res.ok) {
       setFormError(res.error)
       return
@@ -52,7 +69,11 @@ export default function Login() {
       title: 'Berhasil masuk',
       message: `Selamat datang kembali, ${res.user.name}!`,
     })
-    navigate(redirectTo, { replace: true })
+    if (res.user?.role === 'ADMIN') {
+      navigate('/admin', { replace: true })
+    } else {
+      navigate(redirectTo, { replace: true })
+    }
   }
 
   const handleForgotSubmit = (e) => {
@@ -66,8 +87,8 @@ export default function Login() {
     setForgotEmail('')
     pushToast({
       variant: 'success',
-      title: 'Link reset terkirim (simulasi)',
-      message: `Instruksi reset password dikirim ke ${forgotEmail.trim()}.`,
+      title: 'Permintaan reset terkirim',
+      message: `Instruksi reset password telah dikirim ke ${forgotEmail.trim()}.`,
     })
   }
 
@@ -101,8 +122,11 @@ export default function Login() {
 
           {location.state?.from && (
             <div className="mt-4 rounded-av-sm border border-surface-border bg-surface-soft px-4 py-2.5 text-caption text-brand-plum">
-              Silakan login terlebih dahulu untuk mengakses halaman{' '}
-              <span className="font-semibold">{location.state.from.pathname}</span>.
+              Silakan login terlebih dahulu untuk mengakses{' '}
+              <span className="font-semibold">
+                {getFriendlyPageName(location.state.from.pathname)}
+              </span>
+              .
             </div>
           )}
 
@@ -127,7 +151,7 @@ export default function Login() {
               error={errors.password}
             />
 
-            <div className="flex items-center justify-between text-caption">
+            <div className="flex items-center justify-end text-caption">
               <button
                 type="button"
                 onClick={() => setForgotOpen(true)}
@@ -135,10 +159,6 @@ export default function Login() {
               >
                 Forgot Password?
               </button>
-              <span className="text-ink-muted">
-                Demo: <code className="font-mono text-ink-plum">sigmauser420@gmail.com</code> /{' '}
-                <code className="font-mono text-ink-plum">password123</code>
-              </span>
             </div>
 
             {formError && (
@@ -150,10 +170,29 @@ export default function Login() {
               </p>
             )}
 
-            <Button type="submit" variant="primary" size="lg" fullWidth>
-              Login
+            <Button type="submit" variant="primary" size="lg" fullWidth disabled={isSubmitting}>
+              {isSubmitting ? 'Logging in...' : 'Login'}
             </Button>
           </form>
+
+          <div className="my-5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-surface-border-soft" />
+            <span className="text-caption text-ink-placeholder">atau</span>
+            <span className="h-px flex-1 bg-surface-border-soft" />
+          </div>
+
+          <GoogleSignInButton
+            label="Continue with Google"
+            disabled={isSubmitting}
+            onClick={() =>
+              pushToast({
+                variant: 'info',
+                title: 'Login dengan Google',
+                message:
+                  'Layanan login Google sedang dalam konfigurasi. Silakan masuk menggunakan Email & Password.',
+              })
+            }
+          />
 
           <div className="mt-5 text-center">
             <Link

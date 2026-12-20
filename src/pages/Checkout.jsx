@@ -1,45 +1,44 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, ShoppingBag, X } from 'lucide-react'
 import { Button, EmptyState, Input } from '../components/index.js'
 import { formatRupiah } from '../lib/format.js'
+import { getApiErrorMessage } from '../lib/api.js'
 import { useAuthStore } from '../store/authStore.js'
 import { useAddressStore } from '../store/addressStore.js'
 import { useCartStore } from '../store/cartStore.js'
 import { useProductStore } from '../store/productStore.js'
 import { PAYMENT_METHODS, SHIPPING_FEE, useOrderStore } from '../store/orderStore.js'
-import { usePaymentStore } from '../store/paymentStore.js'
 import { useNotificationStore } from '../store/notificationStore.js'
 import { useToastStore } from '../store/toastStore.js'
 
 /**
- * Halaman Checkout simulasi — mengikuti 09 Checkout (112803.png)
- * Modal Pilih Alamat (113810.png), Tambah Alamat (113803.png), dan Pilih Pembayaran (113817.png).
- * Saat Place Order: buat pesanan, kurangi stok di productStore, kosongkan cart, arahkan ke Payment Successful.
+ * Halaman Checkout — terhubung penuh ke `/api/v1/orders/checkout`.
+ * Metode aktif: Bayar di Tempat (COD); QRIS, Transfer Bank, & E-Wallet nonaktif (selaras dengan Mobile).
  */
 export default function Checkout() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
-  const { addresses, addAddress, getDefault } = useAddressStore()
-  const { items, clearCart } = useCartStore()
-  const { products, decrementStock } = useProductStore()
+  const { addresses, fetchAddresses, addAddress, getDefault } = useAddressStore()
+  const { items, fetchCart, clearCart } = useCartStore()
+  const fetchProducts = useProductStore((s) => s.fetchProducts)
   const createOrder = useOrderStore((s) => s.createOrder)
-  const getDefaultPayment = usePaymentStore((s) => s.getDefault)
   const addNotification = useNotificationStore((s) => s.addNotification)
   const pushToast = useToastStore((s) => s.push)
 
-  const defaultPref = getDefaultPayment()
-  const mappedPaymentId =
-    defaultPref?.id === 'pm-bank'
-      ? 'va-bca'
-      : defaultPref?.id === 'pm-gopay'
-        ? 'gopay'
-        : defaultPref?.id === 'pm-dana'
-          ? 'dana'
-          : 'qris'
-
   const [selectedAddressId, setSelectedAddressId] = useState(getDefault()?.id || addresses[0]?.id)
-  const [selectedPaymentId, setSelectedPaymentId] = useState(mappedPaymentId)
+  const [selectedPaymentId, setSelectedPaymentId] = useState('COD')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  useEffect(() => {
+    fetchCart()
+    fetchAddresses().then((list) => {
+      if (list.length > 0) {
+        const def = list.find((a) => a.isDefault) || list[0]
+        setSelectedAddressId((prev) => prev || def.id)
+      }
+    })
+  }, [fetchCart, fetchAddresses])
 
   const [addrModalOpen, setAddrModalOpen] = useState(false)
   const [addAddrFormOpen, setAddAddrFormOpen] = useState(false)
@@ -56,15 +55,7 @@ export default function Checkout() {
   })
   const [addrError, setAddrError] = useState('')
 
-  const hydratedItems = items.map((item) => {
-    const live = products.find((p) => p.id === item.productId)
-    const stock = live ? live.stock : item.stock
-    return {
-      ...item,
-      stock,
-      quantity: stock > 0 ? Math.min(item.quantity, stock) : item.quantity,
-    }
-  })
+  const hydratedItems = items
 
   if (hydratedItems.length === 0) {
     return (
@@ -89,7 +80,7 @@ export default function Checkout() {
   const shipping = SHIPPING_FEE
   const total = subtotal + shipping
 
-  const handleSaveNewAddress = (e) => {
+  const handleSaveNewAddress = async (e) => {
     e.preventDefault()
     if (
       !newAddr.label.trim() ||
@@ -102,24 +93,28 @@ export default function Checkout() {
       setAddrError('Semua kolom alamat wajib diisi.')
       return
     }
-    const created = addAddress(newAddr)
-    setSelectedAddressId(created.id)
-    setAddrError('')
-    setAddAddrFormOpen(false)
-    setAddrModalOpen(false)
-    setNewAddr({
-      label: '',
-      recipientName: user?.name || '',
-      phone: '+62 ',
-      fullAddress: '',
-      city: '',
-      postalCode: '',
-      isDefault: false,
-    })
-    pushToast({ variant: 'success', title: 'Alamat disimpan', message: created.label })
+    try {
+      const created = await addAddress(newAddr)
+      setSelectedAddressId(created.id)
+      setAddrError('')
+      setAddAddrFormOpen(false)
+      setAddrModalOpen(false)
+      setNewAddr({
+        label: '',
+        recipientName: user?.name || '',
+        phone: '+62 ',
+        fullAddress: '',
+        city: '',
+        postalCode: '',
+        isDefault: false,
+      })
+      pushToast({ variant: 'success', title: 'Alamat disimpan', message: created.label })
+    } catch (err) {
+      setAddrError(getApiErrorMessage(err, 'Gagal menyimpan alamat.'))
+    }
   }
 
-  const handlePlaceOrder = () => {
+  const handlePlaceOrder = async () => {
     if (!selectedAddress) {
       pushToast({ variant: 'warning', title: 'Pilih alamat pengiriman terlebih dahulu.' })
       return
@@ -134,31 +129,37 @@ export default function Checkout() {
       return
     }
 
-    const order = createOrder({
-      user,
-      items: hydratedItems,
-      address: selectedAddress,
-      paymentMethod: selectedPayment,
-      subtotal,
-      shipping,
-    })
+    setIsSubmitting(true)
+    try {
+      const order = await createOrder({
+        addressId: selectedAddress.id,
+        paymentMethod: selectedPayment,
+      })
 
-    // Kurangi stok di state (persisted ke localStorage) & kosongkan keranjang
-    decrementStock(hydratedItems)
-    clearCart()
+      clearCart()
+      fetchProducts()
 
-    addNotification({
-      orderId: order.id,
-      title: `Your order #${order.orderNumber} is pending confirmation.`,
-      message: `${hydratedItems[0]?.name} · ${selectedPayment.label} (simulation).`,
-    })
+      addNotification({
+        orderId: order.id,
+        title: `Your order #${order.orderNumber} is pending confirmation.`,
+        message: `${hydratedItems[0]?.name} · ${selectedPayment.label}.`,
+      })
 
-    pushToast({
-      variant: 'success',
-      title: 'Pesanan berhasil dibuat!',
-      message: `Order ${order.orderNumber}`,
-    })
-    navigate(`/payment-success/${order.id}`, { replace: true })
+      pushToast({
+        variant: 'success',
+        title: 'Pesanan berhasil dibuat!',
+        message: `Order ${order.orderNumber}`,
+      })
+      navigate(`/payment-success/${order.id}`, { replace: true })
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        title: 'Checkout gagal',
+        message: getApiErrorMessage(err, 'Gagal membuat pesanan.'),
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -205,7 +206,7 @@ export default function Checkout() {
                 <p className="mt-3 flex items-center gap-2 text-body-sm text-ink-muted">
                   <span className="inline-block h-2.5 w-2.5 rounded-av-pill bg-brand-plum ring-2 ring-surface-pill" />
                   <span className="font-semibold text-ink-base">{selectedPayment.label}</span>
-                  <span>· Simulation only</span>
+                  <span>· Bayar saat pesanan diterima</span>
                 </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => setPayModalOpen(true)}>
@@ -277,10 +278,11 @@ export default function Checkout() {
               variant="primary"
               size="lg"
               fullWidth
+              disabled={isSubmitting}
               onClick={handlePlaceOrder}
               className="mt-5 tabular-nums"
             >
-              Place Order · {formatRupiah(total)}
+              {isSubmitting ? 'Memproses pesanan...' : `Place Order · ${formatRupiah(total)}`}
             </Button>
 
             <p className="mt-3 text-center text-micro font-normal text-ink-muted">
@@ -471,30 +473,47 @@ export default function Checkout() {
               <X className="h-4 w-4" />
             </button>
             <h2 id="pay-modal-title" className="text-h2 font-bold text-ink-plum">
-              Payment Method
+              Pilih Metode Pembayaran
             </h2>
             <p className="mt-1 text-body-sm text-ink-muted">
-              Simulation only. No payment will be collected.
+              Saat ini tersedia Bayar di Tempat (COD). Metode pembayaran digital lainnya segera hadir.
             </p>
             <div className="mt-4 flex flex-col items-start gap-2.5">
               {PAYMENT_METHODS.map((method) => {
+                const isEnabled = method.enabled !== false
                 const active = method.id === selectedPaymentId
                 return (
                   <button
                     key={method.id}
                     type="button"
+                    disabled={!isEnabled}
                     onClick={() => {
+                      if (!isEnabled) return
                       setSelectedPaymentId(method.id)
                       setPayModalOpen(false)
                     }}
                     className={[
-                      'w-full rounded-av-sm px-3 py-2 text-left text-body-sm font-semibold transition',
-                      active
-                        ? 'bg-surface-pill text-brand-plum'
-                        : 'text-brand-rose hover:bg-surface-soft',
+                      'flex w-full items-center justify-between rounded-av-sm px-3 py-2.5 text-left text-body-sm font-semibold transition',
+                      !isEnabled
+                        ? 'cursor-not-allowed bg-surface-soft/50 text-ink-placeholder opacity-70'
+                        : active
+                          ? 'bg-surface-pill text-brand-plum'
+                          : 'text-brand-rose hover:bg-surface-soft',
                     ].join(' ')}
                   >
-                    {method.label}
+                    <span>
+                      {method.label}
+                      {!isEnabled && (
+                        <span className="block text-micro font-normal text-ink-placeholder">
+                          Tidak tersedia saat ini
+                        </span>
+                      )}
+                    </span>
+                    {!isEnabled && (
+                      <span className="rounded-av-pill bg-surface-border-soft px-2 py-0.5 text-micro font-medium text-ink-muted">
+                        Nonaktif
+                      </span>
+                    )}
                   </button>
                 )
               })}

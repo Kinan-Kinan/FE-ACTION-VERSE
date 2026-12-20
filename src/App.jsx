@@ -1,4 +1,11 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { useAuthStore } from './store/authStore.js'
+import { useProductStore } from './store/productStore.js'
+import { useCartStore } from './store/cartStore.js'
+import { useWishlistStore } from './store/wishlistStore.js'
+import { useAddressStore } from './store/addressStore.js'
+import { useOrderStore } from './store/orderStore.js'
 import CustomerLayout from './layouts/CustomerLayout.jsx'
 import ProfileLayout from './layouts/ProfileLayout.jsx'
 import AdminLayout from './layouts/AdminLayout.jsx'
@@ -30,6 +37,49 @@ import Styleguide from './pages/Styleguide.jsx'
 import { InfoStubPage } from './pages/ComingSoon.jsx'
 
 export default function App() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  const restoreSession = useAuthStore((s) => s.restoreSession)
+  const fetchCategories = useProductStore((s) => s.fetchCategories)
+  const fetchProducts = useProductStore((s) => s.fetchProducts)
+  const fetchCart = useCartStore((s) => s.fetchCart)
+  const clearCart = useCartStore((s) => s.clearCart)
+  const fetchWishlists = useWishlistStore((s) => s.fetchWishlists)
+  const resetLocalWishlist = useWishlistStore((s) => s.resetLocal)
+  const fetchAddresses = useAddressStore((s) => s.fetchAddresses)
+  const clearAddresses = useAddressStore((s) => s.clear)
+  const fetchOrders = useOrderStore((s) => s.fetchOrders)
+  const clearOrders = useOrderStore((s) => s.clear)
+
+  useEffect(() => {
+    restoreSession()
+    fetchCategories()
+    fetchProducts()
+  }, [restoreSession, fetchCategories, fetchProducts])
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchCart()
+      fetchWishlists()
+      fetchAddresses()
+      fetchOrders()
+    } else {
+      clearCart()
+      resetLocalWishlist()
+      clearAddresses()
+      clearOrders()
+    }
+  }, [
+    isAuthenticated,
+    fetchCart,
+    fetchWishlists,
+    fetchAddresses,
+    fetchOrders,
+    clearCart,
+    resetLocalWishlist,
+    clearAddresses,
+    clearOrders,
+  ])
+
   return (
     <BrowserRouter>
       <Routes>
@@ -41,10 +91,17 @@ export default function App() {
           <Route path="/products/:id" element={<ProductDetail />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/wishlist" element={<Wishlist />} />
           <Route path="/support" element={<HelpSupport standalone />} />
 
           {/* Rute dilindungi pelanggan (wajib login) */}
+          <Route
+            path="/wishlist"
+            element={
+              <ProtectedRoute>
+                <Wishlist />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/cart"
             element={
@@ -101,7 +158,7 @@ export default function App() {
             element={
               <InfoStubPage
                 title="Privacy Policy"
-                description="Kebijakan privasi ActionVerse (simulasi e-commerce frontend)."
+                description="Kebijakan privasi resmi pengguna platform ActionVerse."
               />
             }
           />
@@ -110,7 +167,7 @@ export default function App() {
             element={
               <InfoStubPage
                 title="Terms & Conditions"
-                description="Syarat dan ketentuan layanan ActionVerse (simulasi e-commerce frontend)."
+                description="Syarat dan ketentuan layanan resmi platform ActionVerse."
               />
             }
           />

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Badge, Button, ErrorState } from '../components/index.js'
@@ -23,13 +23,20 @@ const STATUS_BADGE = {
 export default function OrderDetail() {
   const { orderId } = useParams()
   const navigate = useNavigate()
-  const { orders, cancelOrder } = useOrderStore()
-  const restoreStock = useProductStore((s) => s.restoreStock)
+  const { orders, fetchOrderById, cancelOrder } = useOrderStore()
+  const fetchProducts = useProductStore((s) => s.fetchProducts)
   const addNotification = useNotificationStore((s) => s.addNotification)
   const pushToast = useToastStore((s) => s.push)
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [isCancelling, setIsCancelling] = useState(false)
 
-  const order = orders.find((o) => o.id === orderId)
+  useEffect(() => {
+    fetchOrderById(orderId)
+  }, [orderId, fetchOrderById])
+
+  const order = orders.find(
+    (o) => String(o.id) === String(orderId) || o.orderNumber === String(orderId),
+  )
 
   if (!order) {
     return (
@@ -48,9 +55,16 @@ export default function OrderDetail() {
     year: 'numeric',
   })
 
-  const handleCancelOrder = () => {
-    cancelOrder(order.id)
-    restoreStock(order.items)
+  const handleCancelOrder = async () => {
+    setIsCancelling(true)
+    const res = await cancelOrder(order.id)
+    setIsCancelling(false)
+    if (!res.ok) {
+      pushToast({ variant: 'error', title: 'Gagal membatalkan', message: res.error })
+      setConfirmCancel(false)
+      return
+    }
+    fetchProducts()
     addNotification({
       orderId: order.id,
       title: `Your order #${order.orderNumber} was cancelled.`,
@@ -121,7 +135,6 @@ export default function OrderDetail() {
           <p className="mt-3 flex items-center gap-2 text-body-sm text-ink-muted">
             <span className="inline-block h-2.5 w-2.5 rounded-av-pill bg-brand-plum ring-2 ring-surface-pill" />
             <span className="font-semibold text-ink-base">{order.paymentMethod?.label}</span>
-            <span>· Simulation only</span>
           </p>
         </section>
       </div>
@@ -174,8 +187,8 @@ export default function OrderDetail() {
               Pesanan {order.orderNumber} akan diubah ke status CANCELLED dan stok figur dikembalikan.
             </p>
             <div className="mt-5 flex gap-3">
-              <Button variant="primary" onClick={handleCancelOrder}>
-                Ya, Batalkan
+              <Button variant="primary" disabled={isCancelling} onClick={handleCancelOrder}>
+                {isCancelling ? 'Membatalkan...' : 'Ya, Batalkan'}
               </Button>
               <Button variant="outline" onClick={() => setConfirmCancel(false)}>
                 Kembali

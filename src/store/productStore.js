@@ -1,123 +1,205 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
-import { PRODUCTS } from '../data/products.js'
+import { api, getApiErrorMessage, normalizeProduct } from '../lib/api.js'
 
-const INITIAL_PRODUCTS = PRODUCTS.map((p) => ({
-  ...p,
-  isActive: true,
-}))
+const DEFAULT_CATEGORIES = [
+  { id: 1, code: 'ME', name: 'Mecha', slug: 'mecha' },
+  { id: 2, code: 'AN', name: 'Anime', slug: 'anime' },
+  { id: 3, code: 'HE', name: 'Heroes', slug: 'heroes' },
+  { id: 4, code: 'KA', name: 'Kaiju', slug: 'kaiju' },
+]
 
 /**
- * Product store (persisted ke localStorage) — sinkron antara Storefront & Web Admin Stocks CRUD.
+ * Product & Category store terintegrasi langsung ke ActionVerse RESTful API (`/api/v1/products`, `/api/v1/categories`, `/api/v1/admin/products`).
  */
-export const useProductStore = create(
-  persist(
-    (set, get) => ({
-      products: INITIAL_PRODUCTS,
-      getById: (id) => get().products.find((p) => p.id === id) || null,
+export const useProductStore = create((set, get) => ({
+  products: [],
+  adminProducts: [],
+  categories: DEFAULT_CATEGORIES,
+  isLoading: false,
+  error: null,
 
-      decrementStock: (orderItems = []) =>
-        set((state) => ({
-          products: state.products.map((product) => {
-            const totalOrdered = orderItems
-              .filter((item) => item.productId === product.id)
-              .reduce((sum, item) => sum + item.quantity, 0)
-            if (totalOrdered <= 0) return product
-            return {
-              ...product,
-              stock: Math.max(0, product.stock - totalOrdered),
-            }
-          }),
-        })),
+  getById: (id) => {
+    const strId = String(id)
+    return (
+      get().products.find((p) => String(p.id) === strId || p.slug === strId) ||
+      get().adminProducts.find((p) => String(p.id) === strId || p.slug === strId) ||
+      null
+    )
+  },
 
-      restoreStock: (orderItems = []) =>
-        set((state) => ({
-          products: state.products.map((product) => {
-            const totalRestored = orderItems
-              .filter((item) => item.productId === product.id)
-              .reduce((sum, item) => sum + item.quantity, 0)
-            if (totalRestored <= 0) return product
-            return {
-              ...product,
-              stock: product.stock + totalRestored,
-            }
-          }),
-        })),
+  fetchCategories: async () => {
+    try {
+      const { data } = await api.get('/categories')
+      const list = Array.isArray(data?.data) ? data.data : []
+      if (list.length > 0) {
+        set({
+          categories: list.map((c) => ({
+            id: c.id,
+            code: String(c.name || 'AV').slice(0, 2).toUpperCase(),
+            name: c.name,
+            slug: c.slug,
+            imageUrl: c.image_url || null,
+            productCount: c.active_products_count ?? c.productCount ?? 0,
+          })),
+        })
+      }
+    } catch {
+      // Tetap gunakan fallback kategori utama jika gagal sementara
+    }
+  },
 
-      addProduct: (payload) => {
-        const nextNum = String(get().products.length + 1).padStart(3, '0')
-        const id = `av-${nextNum}-${Date.now().toString(36).slice(-3)}`
-        const newProduct = {
-          id,
-          name: payload.name.trim(),
-          fullName: payload.fullName?.trim() || payload.name.trim(),
-          category: payload.category,
-          series: (payload.series || 'ACTIONVERSE ORIGINAL').trim().toUpperCase(),
-          price: Math.max(0, Number(payload.price) || 0),
-          deluxePriceDelta: Math.max(0, Number(payload.deluxePriceDelta) || 0),
-          rating: Number(payload.rating) || 4.8,
-          reviewCount: Number(payload.reviewCount) || 120,
-          stock: Math.max(0, Number(payload.stock) || 0),
-          featured: Boolean(payload.featured),
-          isActive: payload.isActive !== false,
-          createdAt: new Date().toISOString().slice(0, 10),
-          headline: payload.headline || 'Collector edition figure',
-          description:
-            payload.description?.trim() ||
-            'High-detail 3D printed resin figure crafted for ActionVerse collectors.',
-          longDescription:
-            payload.longDescription?.trim() ||
-            'Printed with precision photopolymer resin and hand-finished. Keep away from direct sunlight.',
-          specs: {
-            scale: payload.scale || '1/7 Scale',
-            height: payload.height || '25 cm',
-            material: payload.material || 'Photopolymer Resin',
-            finish: payload.finish || 'Hand-painted Matte',
-          },
-          galleryLabels: ['Front View', 'Detail Sculpt', 'Side Angle', 'Display Base'],
-          reviews: [],
-        }
-        set((state) => ({ products: [newProduct, ...state.products] }))
-        return newProduct
-      },
+  fetchProducts: async (params = {}) => {
+    set({ isLoading: true, error: null })
+    try {
+      const { data } = await api.get('/products', {
+        params: { limit: 100, ...params },
+      })
+      const items = Array.isArray(data?.data) ? data.data.map(normalizeProduct) : []
+      set({ products: items, isLoading: false })
+      return items
+    } catch (err) {
+      set({ error: getApiErrorMessage(err), isLoading: false })
+      return []
+    }
+  },
 
-      updateProduct: (id, payload) =>
-        set((state) => ({
-          products: state.products.map((p) =>
-            p.id === id
-              ? {
-                  ...p,
-                  name: payload.name.trim(),
-                  fullName: payload.fullName?.trim() || payload.name.trim(),
-                  category: payload.category,
-                  series: (payload.series || p.series).trim().toUpperCase(),
-                  price: Math.max(0, Number(payload.price) || 0),
-                  deluxePriceDelta: Math.max(0, Number(payload.deluxePriceDelta) || 0),
-                  stock: Math.max(0, Number(payload.stock) || 0),
-                  featured: Boolean(payload.featured),
-                  isActive: payload.isActive !== false,
-                  description: payload.description?.trim() ?? p.description,
-                }
-              : p,
-          ),
-        })),
+  fetchProductById: async (idOrSlug) => {
+    try {
+      const { data } = await api.get(`/products/${idOrSlug}`)
+      const product = normalizeProduct(data?.data)
+      if (product) {
+        set((state) => {
+          const exists = state.products.some((p) => p.id === product.id)
+          return {
+            products: exists
+              ? state.products.map((p) => (p.id === product.id ? product : p))
+              : [product, ...state.products],
+          }
+        })
+      }
+      return product
+    } catch {
+      return null
+    }
+  },
 
-      toggleProductActive: (id) =>
-        set((state) => ({
-          products: state.products.map((p) =>
-            p.id === id ? { ...p, isActive: p.isActive === false } : p,
-          ),
-        })),
+  fetchAdminProducts: async (params = {}) => {
+    set({ isLoading: true, error: null })
+    try {
+      const { data } = await api.get('/admin/products', {
+        params: { limit: 100, ...params },
+        useAdminToken: true,
+      })
+      const items = Array.isArray(data?.data) ? data.data.map(normalizeProduct) : []
+      set({ adminProducts: items, isLoading: false })
+      return items
+    } catch (err) {
+      set({ error: getApiErrorMessage(err), isLoading: false })
+      return []
+    }
+  },
 
-      deleteProduct: (id) =>
-        set((state) => ({
-          products: state.products.filter((p) => p.id !== id),
-        })),
+  addProduct: async (payload) => {
+    const categories = get().categories
+    const matchedCat =
+      categories.find(
+        (c) =>
+          c.id === Number(payload.categoryId) ||
+          c.name.toLowerCase() === String(payload.category || '').toLowerCase() ||
+          c.slug.toLowerCase() === String(payload.category || '').toLowerCase(),
+      ) || categories[0]
 
-      resetProducts: () => set({ products: INITIAL_PRODUCTS }),
-    }),
-    {
-      name: 'actionverse-products',
-    },
-  ),
-)
+    const basePrice = Math.max(0, Number(payload.price ?? payload.basePrice) || 0)
+    const deluxeDelta = Math.max(0, Number(payload.deluxePriceDelta) || 0)
+    const stock = Math.max(0, Number(payload.stock) || 0)
+
+    const variants =
+      Array.isArray(payload.variants) && payload.variants.length > 0
+        ? payload.variants
+        : [
+            { name: 'Standard', price: basePrice, stock },
+            ...(deluxeDelta > 0
+              ? [{ name: 'Deluxe', price: basePrice + deluxeDelta, stock: Math.max(0, Math.floor(stock / 2)) }]
+              : []),
+          ]
+
+    const body = {
+      categoryId: matchedCat?.id || 1,
+      ...(payload.sku?.trim() ? { sku: payload.sku.trim() } : {}),
+      name: payload.name.trim(),
+      description:
+        payload.description?.trim() && payload.description.trim().length >= 5
+          ? payload.description.trim()
+          : 'High-detail 3D printed resin action figure crafted for ActionVerse collectors.',
+      basePrice,
+      rating: Number(payload.rating) || 4.9,
+      isFeatured: Boolean(payload.featured ?? payload.isFeatured),
+      isActive: payload.isActive !== false,
+      ...(payload.imageUrl?.trim() ? { imageUrls: [payload.imageUrl.trim()] } : {}),
+      variants,
+    }
+
+    const { data } = await api.post('/admin/products', body, { useAdminToken: true })
+    const created = normalizeProduct(data?.data)
+    await Promise.all([get().fetchAdminProducts(), get().fetchProducts()])
+    return created
+  },
+
+  updateProduct: async (id, payload) => {
+    const categories = get().categories
+    const matchedCat = categories.find(
+      (c) =>
+        c.id === Number(payload.categoryId) ||
+        c.name.toLowerCase() === String(payload.category || '').toLowerCase(),
+    )
+
+    const existing = get().getById(id)
+    const basePrice = Math.max(0, Number(payload.price ?? payload.basePrice ?? existing?.price) || 0)
+    const deluxeDelta = Math.max(0, Number(payload.deluxePriceDelta ?? existing?.deluxePriceDelta) || 0)
+    const stock = Math.max(0, Number(payload.stock ?? existing?.stock) || 0)
+
+    const variants =
+      Array.isArray(payload.variants) && payload.variants.length > 0
+        ? payload.variants
+        : [
+            { name: 'Standard', price: basePrice, stock },
+            ...(deluxeDelta > 0
+              ? [{ name: 'Deluxe', price: basePrice + deluxeDelta, stock: Math.max(0, Math.floor(stock / 2)) }]
+              : []),
+          ]
+
+    const body = {
+      ...(matchedCat ? { categoryId: matchedCat.id } : {}),
+      ...(payload.name ? { name: payload.name.trim() } : {}),
+      ...(payload.description !== undefined && payload.description.trim().length >= 5
+        ? { description: payload.description.trim() }
+        : {}),
+      basePrice,
+      isFeatured: Boolean(payload.featured ?? payload.isFeatured),
+      isActive: payload.isActive !== false,
+      ...(payload.imageUrl?.trim() ? { imageUrls: [payload.imageUrl.trim()] } : {}),
+      variants,
+    }
+
+    const { data } = await api.put(`/admin/products/${id}`, body, { useAdminToken: true })
+    const updated = normalizeProduct(data?.data)
+    await Promise.all([get().fetchAdminProducts(), get().fetchProducts()])
+    return updated
+  },
+
+  toggleProductActive: async (id) => {
+    const target = get().getById(id)
+    if (!target) return
+    await api.put(
+      `/admin/products/${id}`,
+      { isActive: !target.isActive },
+      { useAdminToken: true },
+    )
+    await Promise.all([get().fetchAdminProducts(), get().fetchProducts()])
+  },
+
+  deleteProduct: async (id) => {
+    await api.delete(`/admin/products/${id}`, { useAdminToken: true })
+    await Promise.all([get().fetchAdminProducts(), get().fetchProducts()])
+  },
+}))

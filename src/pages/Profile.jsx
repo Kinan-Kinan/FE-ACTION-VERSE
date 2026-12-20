@@ -15,6 +15,7 @@ export default function Profile() {
   const navigate = useNavigate()
   const { user, updateProfile } = useAuthStore()
   const orders = useOrderStore((s) => s.orders)
+  const fetchOrders = useOrderStore((s) => s.fetchOrders)
   const wishlistCount = useWishlistStore((s) => s.ids.length)
   const pushToast = useToastStore((s) => s.push)
 
@@ -23,22 +24,24 @@ export default function Profile() {
   const [error, setError] = useState('')
 
   useEffect(() => {
+    fetchOrders()
+  }, [fetchOrders])
+
+  useEffect(() => {
     setName(user?.name || '')
     setPhone(user?.phone || '')
   }, [user?.name, user?.phone])
 
-  const userOrders = orders.filter(
-    (o) => !user || o.userId === user.id || o.userId === 'cust-001' || o.userId === 'guest',
-  )
+  const userOrders = orders
   const latestOrder = userOrders[0] || null
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault()
     if (!name.trim()) {
       setError('Nama wajib diisi.')
       return
     }
-    const res = updateProfile({ name, phone })
+    const res = await updateProfile({ name, phone })
     if (!res.ok) {
       setError(res.error)
       return

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CheckCircle2, CreditCard } from 'lucide-react'
 import { Button, ErrorState } from '../components/index.js'
@@ -10,7 +11,17 @@ import { useOrderStore } from '../store/orderStore.js'
 export default function PaymentSuccess() {
   const { orderId } = useParams()
   const navigate = useNavigate()
-  const order = useOrderStore((s) => s.orders.find((o) => o.id === orderId) || s.orders[0] || null)
+  const fetchOrderById = useOrderStore((s) => s.fetchOrderById)
+  const order = useOrderStore(
+    (s) =>
+      s.orders.find((o) => String(o.id) === String(orderId) || o.orderNumber === String(orderId)) ||
+      s.orders[0] ||
+      null,
+  )
+
+  useEffect(() => {
+    if (orderId) fetchOrderById(orderId)
+  }, [orderId, fetchOrderById])
 
   if (!order) {
     return (

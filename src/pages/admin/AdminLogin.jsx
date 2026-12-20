@@ -5,7 +5,8 @@ import { useAuthStore } from '../../store/authStore.js'
 import { useToastStore } from '../../store/toastStore.js'
 
 /**
- * Halaman Login Admin terpisah — mengikuti 111659.png
+ * Halaman Login Admin — terhubung langsung ke `POST /api/v1/auth/login` (role: ADMIN).
+ * Sesuai PRD Bagian 2.1, menggunakan Email + Password tanpa input ID tambahan.
  */
 export default function AdminLogin() {
   const navigate = useNavigate()
@@ -15,18 +16,20 @@ export default function AdminLogin() {
 
   const redirectTo = location.state?.from?.pathname || '/admin'
 
-  const [adminId, setAdminId] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!adminId.trim() || !email.trim() || !password) {
-      setError('ID, Email, dan Password admin wajib diisi.')
+    if (!email.trim() || !password) {
+      setError('Email dan Password admin wajib diisi.')
       return
     }
-    const res = loginAdmin({ id: adminId, email, password })
+    setIsSubmitting(true)
+    const res = await loginAdmin({ email, password })
+    setIsSubmitting(false)
     if (!res.ok) {
       setError(res.error)
       return
@@ -54,13 +57,6 @@ export default function AdminLogin() {
         <form onSubmit={handleSubmit} className="mt-6 space-y-4 text-left">
           <Input
             variant="adminLogin"
-            placeholder="ID"
-            aria-label="Admin ID"
-            value={adminId}
-            onChange={(e) => setAdminId(e.target.value)}
-          />
-          <Input
-            variant="adminLogin"
             type="email"
             placeholder="Email"
             aria-label="Admin Email"
@@ -82,8 +78,8 @@ export default function AdminLogin() {
               onClick={() =>
                 pushToast({
                   variant: 'info',
-                  title: 'Demo Admin Credentials',
-                  message: 'ID: ADM-001 · admin@actionverse.id · admin123',
+                  title: 'Lupa Password Admin',
+                  message: 'Hubungi Super Admin untuk reset kata sandi akun administrator.',
                 })
               }
               className="text-caption font-semibold text-admin-forgot hover:underline"
@@ -104,22 +100,17 @@ export default function AdminLogin() {
           <div className="flex justify-center pt-2">
             <button
               type="submit"
-              className="min-w-[168px] rounded-av-md bg-admin-login-btn px-10 py-3 text-body font-semibold text-white shadow-av-button transition hover:brightness-95 active:scale-[0.99]"
+              disabled={isSubmitting}
+              className="min-w-[168px] rounded-av-md bg-admin-login-btn px-10 py-3 text-body font-semibold text-white shadow-av-button transition hover:brightness-95 active:scale-[0.99] disabled:opacity-60"
             >
-              Login
+              {isSubmitting ? 'Logging in...' : 'Login'}
             </button>
           </div>
         </form>
 
-        <p className="mt-6 text-caption text-ink-muted">
-          Demo: <code className="font-mono text-ink-plum">ADM-001</code> ·{' '}
-          <code className="font-mono text-ink-plum">admin@actionverse.id</code> ·{' '}
-          <code className="font-mono text-ink-plum">admin123</code>
-        </p>
-
         <Link
           to="/"
-          className="mt-4 inline-block text-caption font-semibold text-brand-rose hover:underline"
+          className="mt-6 inline-block text-caption font-semibold text-brand-rose hover:underline"
         >
           ← Back to Storefront
         </Link>

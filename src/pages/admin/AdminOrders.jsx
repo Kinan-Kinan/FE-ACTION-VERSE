@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MoreHorizontal, X } from 'lucide-react'
 import { Badge, Button, EmptyState } from '../../components/index.js'
 import { formatRupiah } from '../../lib/format.js'
 import { useOrderStore } from '../../store/orderStore.js'
+import { useProductStore } from '../../store/productStore.js'
 import { useNotificationStore } from '../../store/notificationStore.js'
 import { useToastStore } from '../../store/toastStore.js'
 
@@ -21,16 +22,33 @@ const STATUS_BADGE = {
  * Menampilkan tabel pesanan, modal detail pesanan + alamat pembeli, dan ubah status.
  */
 export default function AdminOrders() {
-  const { orders, updateOrderStatus } = useOrderStore()
+  const { adminOrders, fetchAdminOrders, updateOrderStatus } = useOrderStore()
+  const fetchAdminProducts = useProductStore((s) => s.fetchAdminProducts)
   const addNotification = useNotificationStore((s) => s.addNotification)
   const pushToast = useToastStore((s) => s.push)
   const [selectedId, setSelectedId] = useState(null)
 
-  const selectedOrder = orders.find((o) => o.id === selectedId) || null
+  useEffect(() => {
+    fetchAdminOrders()
+  }, [fetchAdminOrders])
 
-  const handleStatusChange = (order, nextStatus) => {
+  const orders = adminOrders
+  const selectedOrder = orders.find((o) => String(o.id) === String(selectedId)) || null
+
+  const handleStatusChange = async (order, nextStatus) => {
     if (order.status === nextStatus) return
-    updateOrderStatus(order.id, nextStatus)
+    const res = await updateOrderStatus(order.id, nextStatus)
+    if (!res.ok) {
+      pushToast({
+        variant: 'error',
+        title: 'Gagal mengubah status',
+        message: res.error,
+      })
+      return
+    }
+    if (nextStatus === 'CANCELLED') {
+      fetchAdminProducts()
+    }
     addNotification({
       orderId: order.id,
       title: `Your order #${order.orderNumber} is now ${nextStatus.toLowerCase()}.`,

@@ -11,6 +11,7 @@ import {
 } from '../components/index.js'
 import { CATEGORIES } from '../data/categories.js'
 import { useProductStore } from '../store/productStore.js'
+import { useAuthStore } from '../store/authStore.js'
 import { formatRupiah } from '../lib/format.js'
 import { useWishlistStore } from '../store/wishlistStore.js'
 import { useToastStore } from '../store/toastStore.js'
@@ -31,6 +32,8 @@ export default function Catalog() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const products = useProductStore((s) => s.products)
+  const categories = useProductStore((s) => s.categories)
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const { ids: wishlistIds, toggle: toggleWishlist } = useWishlistStore()
   const pushToast = useToastStore((s) => s.push)
 
@@ -210,13 +213,26 @@ export default function Catalog() {
     currentPage * PAGE_SIZE,
   )
 
-  const handleToggleWishlist = (product) => {
-    const added = toggleWishlist(product.id)
-    pushToast({
-      variant: added ? 'success' : 'info',
-      title: added ? 'Ditambahkan ke Wishlist' : 'Dihapus dari Wishlist',
-      message: product.name,
-    })
+  const handleToggleWishlist = async (product) => {
+    if (!isAuthenticated) {
+      pushToast({
+        variant: 'info',
+        title: 'Login diperlukan',
+        message: 'Silakan login untuk menyimpan produk ke Wishlist.',
+      })
+      navigate('/login')
+      return
+    }
+    try {
+      const added = await toggleWishlist(product.id)
+      pushToast({
+        variant: added ? 'success' : 'info',
+        title: added ? 'Ditambahkan ke Wishlist' : 'Dihapus dari Wishlist',
+        message: product.name,
+      })
+    } catch {
+      pushToast({ variant: 'error', title: 'Gagal memperbarui wishlist' })
+    }
   }
 
   const pageTitle = urlWishlistOnly
@@ -245,7 +261,7 @@ export default function Catalog() {
       <div>
         <p className="mb-2.5 text-caption font-semibold text-ink-base">Category</p>
         <div className="space-y-2">
-          {CATEGORIES.map((cat) => (
+          {(categories.length ? categories : CATEGORIES).map((cat) => (
             <label
               key={cat.id}
               className="flex cursor-pointer items-center gap-2.5 text-body-sm text-ink-muted hover:text-ink-base"

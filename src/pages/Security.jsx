@@ -17,7 +17,7 @@ export default function Security() {
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const nextErrors = {}
     if (!oldPassword) nextErrors.oldPassword = 'Kata sandi lama wajib diisi.'
@@ -31,7 +31,7 @@ export default function Security() {
     setFormError('')
     if (Object.keys(nextErrors).length > 0) return
 
-    const res = changePassword({ oldPassword, newPassword })
+    const res = await changePassword({ oldPassword, newPassword })
     if (!res.ok) {
       setFormError(res.error)
       return

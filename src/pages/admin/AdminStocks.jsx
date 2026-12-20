@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Edit2, Plus, Power, Search, Trash2, X } from 'lucide-react'
 import { Badge, Button, EmptyState, Input } from '../../components/index.js'
 import { CATEGORIES } from '../../data/categories.js'
+import { getApiErrorMessage } from '../../lib/api.js'
 import { formatRupiah } from '../../lib/format.js'
 import { useProductStore } from '../../store/productStore.js'
 import { useToastStore } from '../../store/toastStore.js'
@@ -20,19 +21,35 @@ const EMPTY_FORM = {
   price: 1250000,
   deluxePriceDelta: 300000,
   stock: 10,
+  imageUrl: '',
   description: '',
   featured: false,
   isActive: true,
 }
 
 /**
- * Halaman Admin Stocks (CRUD Produk + Varian) — mengikuti 111800.png
- * Tombol filter aktif menggunakan border magenta #E11D74.
+ * Halaman Admin Stocks (CRUD Produk + Varian) — terhubung penuh ke `/api/v1/admin/products`.
  */
 export default function AdminStocks() {
-  const { products, addProduct, updateProduct, toggleProductActive, deleteProduct } =
-    useProductStore()
+  const {
+    adminProducts,
+    products: publicProducts,
+    categories,
+    fetchAdminProducts,
+    fetchCategories,
+    addProduct,
+    updateProduct,
+    toggleProductActive,
+    deleteProduct,
+  } = useProductStore()
   const pushToast = useToastStore((s) => s.push)
+
+  const products = adminProducts.length > 0 ? adminProducts : publicProducts
+
+  useEffect(() => {
+    fetchCategories()
+    fetchAdminProducts()
+  }, [fetchCategories, fetchAdminProducts])
 
   const [filter, setFilter] = useState('ALL')
   const [search, setSearch] = useState('')
@@ -40,6 +57,7 @@ export default function AdminStocks() {
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
   const [formError, setFormError] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
 
   const filtered = useMemo(() => {
     let list = [...products]
@@ -48,7 +66,7 @@ export default function AdminStocks() {
       list = list.filter(
         (p) =>
           p.name.toLowerCase().includes(q) ||
-          p.id.toLowerCase().includes(q) ||
+          String(p.sku || p.id).toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q),
       )
     }
@@ -79,6 +97,7 @@ export default function AdminStocks() {
       price: product.price,
       deluxePriceDelta: product.deluxePriceDelta || 0,
       stock: product.stock,
+      imageUrl: product.primaryImage || product.image || '',
       description: product.description || '',
       featured: Boolean(product.featured),
       isActive: product.isActive !== false,
@@ -87,7 +106,7 @@ export default function AdminStocks() {
     setModalOpen(true)
   }
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault()
     if (!form.name.trim()) {
       setFormError('Nama produk wajib diisi.')
@@ -97,34 +116,57 @@ export default function AdminStocks() {
       setFormError('Harga harus lebih dari 0.')
       return
     }
-    if (editing) {
-      updateProduct(editing.id, form)
-      pushToast({ variant: 'success', title: 'Produk diperbarui', message: form.name })
-    } else {
-      addProduct(form)
-      pushToast({ variant: 'success', title: 'Produk ditambahkan', message: form.name })
+    setIsSaving(true)
+    try {
+      if (editing) {
+        await updateProduct(editing.id, form)
+        pushToast({ variant: 'success', title: 'Produk diperbarui', message: form.name })
+      } else {
+        await addProduct(form)
+        pushToast({ variant: 'success', title: 'Produk ditambahkan', message: form.name })
+      }
+      setModalOpen(false)
+      setFormError('')
+    } catch (err) {
+      setFormError(getApiErrorMessage(err, 'Gagal menyimpan produk.'))
+    } finally {
+      setIsSaving(false)
     }
-    setModalOpen(false)
-    setFormError('')
   }
 
-  const handleToggleActive = (product) => {
-    toggleProductActive(product.id)
-    const nextState = product.isActive === false ? 'diaktifkan' : 'dinonaktifkan'
-    pushToast({
-      variant: 'info',
-      title: `Produk ${nextState}`,
-      message: product.name,
-    })
+  const handleToggleActive = async (product) => {
+    try {
+      await toggleProductActive(product.id)
+      const nextState = product.isActive === false ? 'diaktifkan' : 'dinonaktifkan'
+      pushToast({
+        variant: 'info',
+        title: `Produk ${nextState}`,
+        message: product.name,
+      })
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        title: 'Gagal mengubah status produk',
+        message: getApiErrorMessage(err),
+      })
+    }
   }
 
-  const handleDelete = (product) => {
-    deleteProduct(product.id)
-    pushToast({
-      variant: 'warning',
-      title: 'Produk dihapus',
-      message: product.name,
-    })
+  const handleDelete = async (product) => {
+    try {
+      await deleteProduct(product.id)
+      pushToast({
+        variant: 'warning',
+        title: 'Produk dinonaktifkan (soft-delete)',
+        message: product.name,
+      })
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        title: 'Gagal menghapus produk',
+        message: getApiErrorMessage(err),
+      })
+    }
   }
 
   return (
@@ -216,7 +258,7 @@ export default function AdminStocks() {
                       } ${!isActive ? 'opacity-60' : ''}`}
                     >
                       <td className="px-5 py-3.5 font-mono text-caption font-semibold uppercase text-ink-pure">
-                        {product.id}
+                        {product.sku || product.id}
                       </td>
                       <td className="px-5 py-3.5 font-semibold text-ink-pure">
                         {product.name}
@@ -326,7 +368,7 @@ export default function AdminStocks() {
                     onChange={(e) => setForm((s) => ({ ...s, category: e.target.value }))}
                     className="w-full rounded-av-sm border border-surface-border bg-surface-white px-4 py-2.5 text-body-sm text-ink-base focus:border-brand-focus-ring focus:outline-none focus:shadow-av-focus"
                   >
-                    {CATEGORIES.map((c) => (
+                    {(categories.length ? categories : CATEGORIES).map((c) => (
                       <option key={c.id} value={c.name}>
                         {c.name}
                       </option>
@@ -369,6 +411,13 @@ export default function AdminStocks() {
                 />
               </div>
 
+              <Input
+                label="URL Gambar Produk (opsional)"
+                placeholder="https://images.unsplash.com/..."
+                value={form.imageUrl}
+                onChange={(e) => setForm((s) => ({ ...s, imageUrl: e.target.value }))}
+              />
+
               <div>
                 <label className="mb-1.5 block text-body-sm font-medium text-ink-plum">
                   Deskripsi Singkat
@@ -410,8 +459,8 @@ export default function AdminStocks() {
               )}
 
               <div className="flex flex-wrap gap-3 pt-2">
-                <Button type="submit" variant="admin">
-                  {editing ? 'Simpan Perubahan' : 'Tambah Produk'}
+                <Button type="submit" variant="admin" disabled={isSaving}>
+                  {isSaving ? 'Menyimpan...' : editing ? 'Simpan Perubahan' : 'Tambah Produk'}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
                   Cancel

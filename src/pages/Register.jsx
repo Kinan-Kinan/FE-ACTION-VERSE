@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ActionVerseMark, Button, Input } from '../components/index.js'
+import GoogleSignInButton from '../components/GoogleSignInButton.jsx'
 import { useAuthStore } from '../store/authStore.js'
 import { useToastStore } from '../store/toastStore.js'
 
@@ -25,8 +26,9 @@ export default function Register() {
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const nextErrors = {}
     if (!name.trim()) nextErrors.name = 'Nama wajib diisi.'
@@ -39,7 +41,9 @@ export default function Register() {
     setFormError('')
     if (Object.keys(nextErrors).length > 0) return
 
-    const res = register({ name, email, password })
+    setIsSubmitting(true)
+    const res = await register({ name, email, password })
+    setIsSubmitting(false)
     if (!res.ok) {
       setFormError(res.error)
       return
@@ -56,25 +60,17 @@ export default function Register() {
   return (
     <div className="mx-auto max-w-container-max px-4 py-8 sm:px-6 sm:py-12">
       <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
-        {/* Left Promo Panel */}
-        <div className="hidden rounded-av-xl bg-surface-blush p-10 shadow-av-card lg:col-span-6 lg:flex lg:min-h-[480px] lg:flex-col lg:justify-between">
-          <div className="flex items-center justify-between gap-6">
-            <ActionVerseMark size={44} />
-            <div className="flex h-44 w-40 flex-col items-center justify-center rounded-av-lg border border-white/70 bg-product-placeholder-bg p-4 text-center shadow-av-card">
-              <span className="text-micro font-bold tracking-wider text-ink-plum/80">
-                ACTIONVERSE
-              </span>
-              <span className="mt-1 text-[10px] text-ink-muted">3D FIGURE</span>
-            </div>
-          </div>
+        {/* Left Promo Panel — seragam dengan halaman Login */}
+        <div className="hidden rounded-av-xl bg-surface-blush p-10 text-center shadow-av-card lg:col-span-6 lg:flex lg:min-h-[480px] lg:flex-col lg:items-center lg:justify-center">
+          <ActionVerseMark size={140} />
 
-          <div className="mt-10">
+          <div className="mt-8">
             <h2 className="text-hero font-bold leading-tight text-ink-plum">
               Every collection
               <br />
               starts with a story.
             </h2>
-            <p className="mt-3 max-w-sm text-body-sm text-ink-muted">
+            <p className="mx-auto mt-3 max-w-sm text-body-sm text-ink-muted">
               Mecha. Anime. Heroes. Kaiju.
               <br />
               Satu tempat untuk semua universe kamu.
@@ -130,10 +126,29 @@ export default function Register() {
               </p>
             )}
 
-            <Button type="submit" variant="primary" size="lg" fullWidth>
-              Sign up
+            <Button type="submit" variant="primary" size="lg" fullWidth disabled={isSubmitting}>
+              {isSubmitting ? 'Creating account...' : 'Sign up'}
             </Button>
           </form>
+
+          <div className="my-5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-surface-border-soft" />
+            <span className="text-caption text-ink-placeholder">atau</span>
+            <span className="h-px flex-1 bg-surface-border-soft" />
+          </div>
+
+          <GoogleSignInButton
+            label="Sign up with Google"
+            disabled={isSubmitting}
+            onClick={() =>
+              pushToast({
+                variant: 'info',
+                title: 'Daftar dengan Google',
+                message:
+                  'Layanan daftar dengan Google sedang dalam konfigurasi. Silakan daftar menggunakan Email & Password.',
+              })
+            }
+          />
 
           <p className="mt-5 text-center text-caption text-ink-muted">
             Already have an account?{' '}

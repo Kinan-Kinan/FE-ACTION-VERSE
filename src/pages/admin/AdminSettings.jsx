@@ -9,23 +9,26 @@ import { useToastStore } from '../../store/toastStore.js'
  * Ubah nama, email, dan password akun admin.
  */
 export default function AdminSettings() {
-  const { adminAccount, adminUser, updateAdminSettings } = useAuthStore()
+  const { adminUser, updateAdminSettings } = useAuthStore()
   const pushToast = useToastStore((s) => s.push)
 
-  const [name, setName] = useState(adminUser?.name || adminAccount?.name || '')
-  const [email, setEmail] = useState(adminUser?.email || adminAccount?.email || '')
+  const [name, setName] = useState(adminUser?.name || '')
+  const [email, setEmail] = useState(adminUser?.email || '')
   const [oldPassword, setOldPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [error, setError] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    const res = updateAdminSettings({
+    setIsSaving(true)
+    const res = await updateAdminSettings({
       name,
       email,
       oldPassword,
       newPassword,
     })
+    setIsSaving(false)
     if (!res.ok) {
       setError(res.error)
       return
@@ -52,8 +55,8 @@ export default function AdminSettings() {
             onClick={() =>
               pushToast({
                 variant: 'info',
-                title: 'Upload avatar (simulasi)',
-                message: 'Tidak ada penyimpanan server pada mode frontend.',
+                title: 'Foto Profil Admin',
+                message: 'Fitur unggah foto profil akan segera tersedia.',
               })
             }
             aria-label="Ubah foto profil admin"
@@ -106,8 +109,8 @@ export default function AdminSettings() {
           )}
 
           <div className="flex justify-center pt-3">
-            <Button type="submit" variant="adminCoral" className="min-w-[148px]">
-              Save
+            <Button type="submit" variant="adminCoral" disabled={isSaving} className="min-w-[148px]">
+              {isSaving ? 'Saving...' : 'Save'}
             </Button>
           </div>
         </form>

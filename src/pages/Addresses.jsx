@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MapPin, Plus, X } from 'lucide-react'
 import { Button, EmptyState, Input } from '../components/index.js'
+import { getApiErrorMessage } from '../lib/api.js'
 import { useAddressStore } from '../store/addressStore.js'
 import { useAuthStore } from '../store/authStore.js'
 import { useToastStore } from '../store/toastStore.js'
@@ -21,9 +22,13 @@ const EMPTY_FORM = {
  */
 export default function Addresses() {
   const user = useAuthStore((s) => s.user)
-  const { addresses, addAddress, updateAddress, deleteAddress, setDefaultAddress } =
+  const { addresses, fetchAddresses, addAddress, updateAddress, deleteAddress, setDefaultAddress } =
     useAddressStore()
   const pushToast = useToastStore((s) => s.push)
+
+  useEffect(() => {
+    fetchAddresses()
+  }, [fetchAddresses])
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -52,7 +57,7 @@ export default function Addresses() {
     setModalOpen(true)
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     if (
       !form.label.trim() ||
@@ -66,30 +71,46 @@ export default function Addresses() {
       return
     }
 
-    if (editingId) {
-      updateAddress(editingId, form)
-      pushToast({ variant: 'success', title: 'Alamat diperbarui', message: form.label })
-    } else {
-      addAddress(form)
-      pushToast({ variant: 'success', title: 'Alamat ditambahkan', message: form.label })
+    try {
+      if (editingId) {
+        await updateAddress(editingId, form)
+        pushToast({ variant: 'success', title: 'Alamat diperbarui', message: form.label })
+      } else {
+        await addAddress(form)
+        pushToast({ variant: 'success', title: 'Alamat ditambahkan', message: form.label })
+      }
+      setModalOpen(false)
+      setEditingId(null)
+      setError('')
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Gagal menyimpan alamat.'))
     }
-    setModalOpen(false)
-    setEditingId(null)
-    setError('')
   }
 
-  const handleDelete = (addr) => {
-    deleteAddress(addr.id)
-    pushToast({ variant: 'info', title: 'Alamat dihapus', message: addr.label })
+  const handleDelete = async (addr) => {
+    const res = await deleteAddress(addr.id)
+    if (res.ok) {
+      pushToast({ variant: 'info', title: 'Alamat dihapus', message: addr.label })
+    } else {
+      pushToast({ variant: 'error', title: 'Gagal menghapus alamat', message: res.error })
+    }
   }
 
-  const handleSetDefault = (addr) => {
-    setDefaultAddress(addr.id)
-    pushToast({
-      variant: 'success',
-      title: 'Alamat utama diubah',
-      message: `${addr.label} sekarang menjadi alamat utama.`,
-    })
+  const handleSetDefault = async (addr) => {
+    try {
+      await setDefaultAddress(addr.id)
+      pushToast({
+        variant: 'success',
+        title: 'Alamat utama diubah',
+        message: `${addr.label} sekarang menjadi alamat utama.`,
+      })
+    } catch (err) {
+      pushToast({
+        variant: 'error',
+        title: 'Gagal mengubah alamat utama',
+        message: getApiErrorMessage(err),
+      })
+    }
   }
 
   return (

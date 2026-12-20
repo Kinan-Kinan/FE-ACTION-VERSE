@@ -1,60 +1,80 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { api } from '../../lib/api.js'
 import { formatRupiah } from '../../lib/format.js'
-import { useAuthStore } from '../../store/authStore.js'
-import { useOrderStore } from '../../store/orderStore.js'
-import { useProductStore } from '../../store/productStore.js'
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul']
-const THIS_YEAR = [12, 14, 7, 13, 25, 29, 24]
-const LAST_YEAR = [6, 13, 20, 7, 15, 25, 30]
+const DEFAULT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /**
- * Halaman Admin Dashboard — mengikuti 111746.png
- * Kartu ringkasan: Orders Completed, Total Revenue (Rp), Total Customers & Products + Top Products.
+ * Halaman Admin Dashboard — terhubung penuh ke `GET /api/v1/admin/dashboard`.
  */
 export default function AdminDashboard() {
-  const orders = useOrderStore((s) => s.orders)
-  const products = useProductStore((s) => s.products)
-  const users = useAuthStore((s) => s.users)
+  const [stats, setStats] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
 
-  const completedOrders = orders.filter((o) => o.status === 'DELIVERED')
-  const nonCancelledOrders = orders.filter((o) => o.status !== 'CANCELLED')
-  const totalRevenue = nonCancelledOrders.reduce((sum, o) => sum + (o.total || 0), 0)
-  const activeProducts = products.filter((p) => p.isActive !== false)
-  const topProducts = [...activeProducts]
-    .sort((a, b) => b.reviewCount - a.reviewCount)
-    .slice(0, 3)
+  useEffect(() => {
+    let active = true
+    api
+      .get('/admin/dashboard', { useAdminToken: true })
+      .then(({ data }) => {
+        if (active) setStats(data?.data || null)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
-  const customerOrdersRatio = Math.min(
-    90,
-    Math.max(25, Math.round((users.length / Math.max(1, users.length + 2)) * 100)),
+  const ordersCompleted = stats?.ordersCompleted ?? 0
+  const totalOrders = stats?.totalOrders ?? 0
+  const totalRevenue = stats?.totalRevenue ?? 0
+  const totalCustomers = stats?.totalCustomers ?? 0
+  const activeProducts = stats?.activeProducts ?? stats?.totalProducts ?? 0
+  const topProducts = Array.isArray(stats?.topProducts) ? stats.topProducts : []
+  const trend = Array.isArray(stats?.revenueTrend) && stats.revenueTrend.length > 0
+    ? stats.revenueTrend
+    : DEFAULT_MONTHS.map((m) => ({ month: m, thisYear: 0, lastYear: 0 }))
+
+  const maxVal = Math.max(
+    1000000,
+    ...trend.map((t) => Math.max(Number(t.thisYear || 0), Number(t.lastYear || 0))),
   )
 
-  const buildPolyline = (data, h = 150, w = 600) =>
-    data
+  const buildPolyline = (values, h = 150, w = 600) =>
+    values
       .map((v, i) => {
-        const x = Math.round((i / (data.length - 1)) * w)
-        const y = Math.round(h - (v / 34) * (h - 20) - 10)
+        const x = values.length > 1 ? Math.round((i / (values.length - 1)) * w) : 0
+        const y = Math.round(h - (v / maxVal) * (h - 24) - 12)
         return `${x},${y}`
       })
       .join(' ')
 
+  const customerOrdersRatio = Math.min(
+    90,
+    Math.max(15, Math.round((totalCustomers / Math.max(1, totalCustomers + totalOrders)) * 100)),
+  )
   const circumference = 2 * Math.PI * 28
   const customersDash = (customerOrdersRatio / 100) * circumference
 
   return (
     <div className="space-y-6">
-      <h1 className="text-h1 font-bold text-ink-pure sm:text-display">Dashboard</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-h1 font-bold text-ink-pure sm:text-display">Dashboard</h1>
+        {isLoading && <span className="text-caption text-ink-muted">Memuat data live...</span>}
+      </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         <div className="rounded-av-md border-2 border-admin-card-border bg-surface-white p-5 shadow-av-admin-card">
           <p className="text-body-sm font-bold text-ink-pure">Orders Completed</p>
           <p className="mt-2 tabular-nums text-h2 font-bold text-ink-muted">
-            {completedOrders.length}
+            {ordersCompleted}
             <span className="text-body-sm font-normal text-ink-placeholder">
               {' '}
-              / {orders.length} orders
+              / {totalOrders} orders
             </span>
           </p>
         </div>
@@ -69,9 +89,9 @@ export default function AdminDashboard() {
         <div className="rounded-av-md border-2 border-admin-card-border bg-surface-white p-5 shadow-av-admin-card">
           <p className="text-body-sm font-bold text-ink-pure">Customers / Products</p>
           <p className="mt-2 tabular-nums text-h2 font-bold text-ink-muted">
-            {users.length}
+            {totalCustomers}
             <span className="mx-1.5 text-body-sm font-normal text-ink-placeholder">/</span>
-            {activeProducts.length}
+            {activeProducts}
           </p>
         </div>
       </div>
@@ -95,37 +115,41 @@ export default function AdminDashboard() {
             <svg viewBox="0 0 640 180" className="h-44 w-full" aria-label="Revenue trend chart">
               {[30, 80, 130].map((y, idx) => (
                 <g key={y}>
-                  <line x1="36" y1={y} x2="636" y2={y} stroke="#F1EFF0" strokeWidth="1" />
+                  <line x1="48" y1={y} x2="636" y2={y} stroke="#F1EFF0" strokeWidth="1" />
                   <text x="0" y={y + 4} fill="#ADADAD" fontSize="10">
-                    {idx === 0 ? '30M' : idx === 1 ? '20M' : '10M'}
+                    {idx === 0
+                      ? `${Math.round(maxVal / 1000000)}M`
+                      : idx === 1
+                        ? `${Math.round((maxVal * 0.66) / 1000000)}M`
+                        : `${Math.round((maxVal * 0.33) / 1000000)}M`}
                   </text>
                 </g>
               ))}
-              <g transform="translate(36, 0)">
+              <g transform="translate(48, 0)">
                 <polyline
                   fill="none"
                   stroke="#D1D5DB"
                   strokeWidth="2"
                   strokeDasharray="4 4"
-                  points={buildPolyline(LAST_YEAR)}
+                  points={buildPolyline(trend.map((t) => Number(t.lastYear || 0)), 150, 580)}
                 />
                 <polyline
                   fill="none"
                   stroke="#1A1A1A"
                   strokeWidth="2"
                   strokeLinejoin="round"
-                  points={buildPolyline(THIS_YEAR)}
+                  points={buildPolyline(trend.map((t) => Number(t.thisYear || 0)), 150, 580)}
                 />
-                {MONTHS.map((m, i) => (
+                {trend.map((t, i) => (
                   <text
-                    key={m}
-                    x={(i / (MONTHS.length - 1)) * 600}
+                    key={t.month}
+                    x={trend.length > 1 ? (i / (trend.length - 1)) * 580 : 0}
                     y="174"
                     textAnchor="middle"
                     fill="#9CA3AF"
                     fontSize="10"
                   >
-                    {m}
+                    {t.month}
                   </text>
                 ))}
               </g>
@@ -147,26 +171,41 @@ export default function AdminDashboard() {
               Manage Stocks →
             </Link>
           </div>
-          <div className="divide-y divide-surface-border-soft">
-            {topProducts.map((product) => (
-              <div key={product.id} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-av-sm bg-product-placeholder-bg text-[8px] font-bold text-ink-plum">
-                  AV
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-body-sm font-bold text-ink-pure">
-                    {product.fullName || product.name}
+          {topProducts.length === 0 ? (
+            <p className="text-caption text-ink-muted">Belum ada data penjualan produk.</p>
+          ) : (
+            <div className="divide-y divide-surface-border-soft">
+              {topProducts.map((product) => (
+                <div
+                  key={product.id || product.product_id}
+                  className="flex items-center gap-4 py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-av-sm bg-product-placeholder-bg text-[8px] font-bold text-ink-plum">
+                    {product.primary_image ? (
+                      <img
+                        src={product.primary_image}
+                        alt={product.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      'AV'
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body-sm font-bold text-ink-pure">
+                      {product.name}
+                    </p>
+                    <p className="text-caption text-ink-muted">
+                      {product.category || 'Figure'} · Terjual {product.total_sold ?? product.totalSold ?? 0} unit
+                    </p>
+                  </div>
+                  <p className="shrink-0 tabular-nums text-body-sm font-bold text-brand-rose">
+                    {formatRupiah(product.total_revenue ?? product.revenue ?? 0)}
                   </p>
-                  <p className="text-caption text-ink-muted">
-                    {product.category} · Stock {product.stock}
-                  </p>
                 </div>
-                <p className="shrink-0 tabular-nums text-body-sm font-bold text-brand-rose">
-                  {formatRupiah(product.price)}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Customer Overview */}
@@ -179,14 +218,7 @@ export default function AdminDashboard() {
               role="img"
               aria-label="Customer distribution pie chart"
             >
-              <circle
-                cx="56"
-                cy="56"
-                r="28"
-                fill="none"
-                stroke="#6ED6EB"
-                strokeWidth="56"
-              />
+              <circle cx="56" cy="56" r="28" fill="none" stroke="#6ED6EB" strokeWidth="56" />
               <circle
                 cx="56"
                 cy="56"
@@ -201,13 +233,13 @@ export default function AdminDashboard() {
               <div className="flex items-center gap-2">
                 <span className="h-3 w-3 rounded-av-pill bg-admin-chart-pink" />
                 <span className="text-ink-muted">
-                  Customers (<strong className="text-ink-pure">{users.length}</strong>)
+                  Customers (<strong className="text-ink-pure">{totalCustomers}</strong>)
                 </span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="h-3 w-3 rounded-av-pill bg-admin-chart-cyan" />
                 <span className="text-ink-muted">
-                  Orders (<strong className="text-ink-pure">{orders.length}</strong>)
+                  Orders (<strong className="text-ink-pure">{totalOrders}</strong>)
                 </span>
               </div>
             </div>

@@ -1,45 +1,52 @@
+import { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ShoppingBag, X } from 'lucide-react'
 import { Button, EmptyState, QuantityStepper } from '../components/index.js'
 import { formatRupiah } from '../lib/format.js'
 import { useCartStore } from '../store/cartStore.js'
-import { useProductStore } from '../store/productStore.js'
 import { SHIPPING_FEE } from '../store/orderStore.js'
 import { useToastStore } from '../store/toastStore.js'
 
 /**
- * Halaman Shopping Cart — mengikuti 08 Shopping cart (112756.png & 114310.png)
- * Rute dilindungi login. Validasi batas stok live dari productStore.
+ * Halaman Shopping Cart — terhubung langsung ke `/api/v1/cart`.
  */
 export default function Cart() {
   const navigate = useNavigate()
-  const { items, updateQuantity, removeItem } = useCartStore()
-  const products = useProductStore((s) => s.products)
+  const { items, subtotal, shippingCost, totalAmount, hasOutOfStockItem, fetchCart, updateQuantity, removeItem } =
+    useCartStore()
   const pushToast = useToastStore((s) => s.push)
 
-  const hydratedItems = items.map((item) => {
-    const liveProduct = products.find((p) => p.id === item.productId)
-    const liveStock = liveProduct ? liveProduct.stock : item.stock
-    return {
-      ...item,
-      stock: liveStock,
-      quantity: liveStock > 0 ? Math.min(item.quantity, liveStock) : item.quantity,
-    }
-  })
+  useEffect(() => {
+    fetchCart()
+  }, [fetchCart])
 
+  const hydratedItems = items
   const totalCount = hydratedItems.reduce((sum, item) => sum + item.quantity, 0)
-  const subtotal = hydratedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
-  const shipping = hydratedItems.length > 0 ? SHIPPING_FEE : 0
-  const total = subtotal + shipping
-  const hasOutOfStock = hydratedItems.some((item) => item.stock <= 0)
+  const computedSubtotal =
+    subtotal || hydratedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+  const shipping = hydratedItems.length > 0 ? shippingCost || SHIPPING_FEE : 0
+  const total = totalAmount || computedSubtotal + shipping
+  const hasOutOfStock =
+    hasOutOfStockItem || hydratedItems.some((item) => item.stock <= 0 || item.isOutOfStock)
 
-  const handleRemove = (item) => {
-    removeItem(item.key)
-    pushToast({
-      variant: 'info',
-      title: 'Item dihapus',
-      message: `${item.name} (${item.variant})`,
-    })
+  const handleUpdateQty = async (item, nextQty) => {
+    const res = await updateQuantity(item.id, nextQty)
+    if (!res.ok) {
+      pushToast({ variant: 'error', title: 'Gagal mengubah kuantitas', message: res.error })
+    }
+  }
+
+  const handleRemove = async (item) => {
+    const res = await removeItem(item.id)
+    if (res.ok) {
+      pushToast({
+        variant: 'info',
+        title: 'Item dihapus',
+        message: `${item.name} (${item.variant})`,
+      })
+    } else {
+      pushToast({ variant: 'error', title: 'Gagal menghapus item', message: res.error })
+    }
   }
 
   return (
@@ -73,11 +80,15 @@ export default function Cart() {
                 >
                   <Link
                     to={`/products/${item.productId}`}
-                    className="flex h-24 w-24 shrink-0 items-center justify-center rounded-av-md bg-product-placeholder-bg text-center"
+                    className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-av-md bg-product-placeholder-bg text-center"
                   >
-                    <span className="text-[10px] font-bold tracking-wider text-ink-plum/80">
-                      ACTIONVERSE
-                    </span>
+                    {item.image ? (
+                      <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="text-[10px] font-bold tracking-wider text-ink-plum/80">
+                        ACTIONVERSE
+                      </span>
+                    )}
                   </Link>
 
                   <div className="min-w-0 flex-1">
@@ -104,7 +115,7 @@ export default function Cart() {
                           value={item.quantity}
                           min={1}
                           max={item.stock}
-                          onChange={(nextQty) => updateQuantity(item.key, nextQty)}
+                          onChange={(nextQty) => handleUpdateQty(item, nextQty)}
                         />
                       )}
 
@@ -138,7 +149,7 @@ export default function Cart() {
                 <div className="flex items-center justify-between">
                   <span className="text-ink-muted">Subtotal</span>
                   <span className="tabular-nums font-semibold text-ink-base">
-                    {formatRupiah(subtotal)}
+                    {formatRupiah(computedSubtotal)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">

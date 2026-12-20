@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import { Button, CategoryChip, EmptyState, ProductCard } from '../components/index.js'
 import { CATEGORIES } from '../data/categories.js'
 import { useProductStore } from '../store/productStore.js'
+import { useAuthStore } from '../store/authStore.js'
 import { useWishlistStore } from '../store/wishlistStore.js'
 import { useToastStore } from '../store/toastStore.js'
 
@@ -13,6 +14,8 @@ import { useToastStore } from '../store/toastStore.js'
 export default function Home() {
   const navigate = useNavigate()
   const products = useProductStore((s) => s.products)
+  const categories = useProductStore((s) => s.categories)
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const { ids: wishlistIds, toggle: toggleWishlist } = useWishlistStore()
   const pushToast = useToastStore((s) => s.push)
 
@@ -20,13 +23,26 @@ export default function Home() {
     .filter((p) => p.isActive !== false && p.featured)
     .slice(0, 8)
 
-  const handleToggleWishlist = (product) => {
-    const added = toggleWishlist(product.id)
-    pushToast({
-      variant: added ? 'success' : 'info',
-      title: added ? 'Ditambahkan ke Wishlist' : 'Dihapus dari Wishlist',
-      message: product.name,
-    })
+  const handleToggleWishlist = async (product) => {
+    if (!isAuthenticated) {
+      pushToast({
+        variant: 'info',
+        title: 'Login diperlukan',
+        message: 'Silakan login untuk menyimpan produk ke Wishlist.',
+      })
+      navigate('/login')
+      return
+    }
+    try {
+      const added = await toggleWishlist(product.id)
+      pushToast({
+        variant: added ? 'success' : 'info',
+        title: added ? 'Ditambahkan ke Wishlist' : 'Dihapus dari Wishlist',
+        message: product.name,
+      })
+    } catch {
+      pushToast({ variant: 'error', title: 'Gagal memperbarui wishlist' })
+    }
   }
 
   return (
@@ -90,7 +106,7 @@ export default function Home() {
         </div>
 
         <div className="grid grid-cols-2 justify-items-center gap-4 sm:grid-cols-4 sm:gap-6">
-          {CATEGORIES.map((cat) => (
+          {(categories.length ? categories : CATEGORIES).map((cat) => (
             <CategoryChip
               key={cat.id}
               code={cat.code}

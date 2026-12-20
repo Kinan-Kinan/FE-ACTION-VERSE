@@ -1,170 +1,143 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { api, getApiErrorMessage, normalizeOrder } from '../lib/api.js'
 
 export const SHIPPING_FEE = 25000
 
+/**
+ * Selaras dengan Mobile App: Bayar di Tempat (COD) aktif, metode lain sementara nonaktif.
+ */
 export const PAYMENT_METHODS = [
-  { id: 'qris', label: 'QRIS', group: 'QRIS' },
-  { id: 'va-bca', label: 'Bank Transfer · BCA', group: 'Transfer Bank' },
-  { id: 'va-mandiri', label: 'Bank Transfer · Mandiri', group: 'Transfer Bank' },
-  { id: 'va-bni', label: 'Bank Transfer · BNI', group: 'Transfer Bank' },
-  { id: 'gopay', label: 'GoPay', group: 'E-Wallet' },
-  { id: 'dana', label: 'DANA', group: 'E-Wallet' },
+  { id: 'COD', code: 'COD', label: 'Bayar di Tempat (COD)', group: 'COD', enabled: true },
+  { id: 'QRIS', code: 'QRIS', label: 'QRIS', group: 'QRIS', enabled: false },
+  {
+    id: 'BANK_TRANSFER',
+    code: 'Transfer Bank BCA',
+    label: 'Transfer Bank (BCA / Mandiri / BNI)',
+    group: 'Transfer Bank',
+    enabled: false,
+  },
+  {
+    id: 'E_WALLET',
+    code: 'GoPay',
+    label: 'E-Wallet (GoPay / DANA)',
+    group: 'E-Wallet',
+    enabled: false,
+  },
 ]
 
 /**
- * Riwayat pesanan awal simulasi (mengikuti 112951.png, 113854.png, 113901.png, 113909.png)
+ * Order store terintegrasi penuh ke ActionVerse RESTful API (`/api/v1/orders` & `/api/v1/admin/orders`).
  */
-const INITIAL_ORDERS = [
-  {
-    id: 'AV-20261205-001',
-    orderNumber: 'AV-20261205-001',
-    userId: 'cust-001',
-    customerName: 'Sigma User',
-    status: 'DELIVERED',
-    createdAt: '2026-12-05T10:00:00.000Z',
-    items: [
-      {
-        key: 'av-001::Standard',
-        productId: 'av-001',
-        name: 'Phainon Honkai Star Rail Eternal Edition Statue',
-        category: 'Anime',
-        variant: 'Standard',
-        unitPrice: 1250000,
-        quantity: 1,
-        stock: 12,
-      },
-    ],
-    address: {
-      label: 'Home',
-      recipientName: 'Sigma User',
-      phone: '+62 812 3456 7890',
-      fullAddress: 'Jl. Melati No. 12, Jakarta Selatan',
-      city: 'DKI Jakarta',
-      postalCode: '12140',
-    },
-    paymentMethod: { id: 'qris', label: 'QRIS', group: 'QRIS' },
-    subtotal: 1250000,
-    shipping: 25000,
-    total: 1275000,
-  },
-  {
-    id: 'AV-20251019-001',
-    orderNumber: 'AV-20251019-001',
-    userId: 'cust-001',
-    customerName: 'Sigma User',
-    status: 'PENDING',
-    createdAt: '2025-10-19T08:30:00.000Z',
-    items: [
-      {
-        key: 'av-004::Standard',
-        productId: 'av-004',
-        name: 'Jin Kazama · Tekken Figurine',
-        category: 'Heroes',
-        variant: 'Standard',
-        unitPrice: 1250000,
-        quantity: 1,
-        stock: 9,
-      },
-    ],
-    address: {
-      label: 'Home',
-      recipientName: 'Sigma User',
-      phone: '+62 812 3456 7890',
-      fullAddress: 'Jl. Melati No. 12, Jakarta Selatan',
-      city: 'DKI Jakarta',
-      postalCode: '12140',
-    },
-    paymentMethod: { id: 'va-bca', label: 'Bank Transfer · BCA', group: 'Transfer Bank' },
-    subtotal: 1250000,
-    shipping: 25000,
-    total: 1275000,
-  },
-  {
-    id: 'AV-20251018-001',
-    orderNumber: 'AV-20251018-001',
-    userId: 'cust-001',
-    customerName: 'Sigma User',
-    status: 'SHIPPED',
-    createdAt: '2025-10-18T14:15:00.000Z',
-    items: [
-      {
-        key: 'av-003::Standard',
-        productId: 'av-003',
-        name: 'Godzilla · King of the Monsters',
-        category: 'Kaiju',
-        variant: 'Standard',
-        unitPrice: 2150000,
-        quantity: 1,
-        stock: 4,
-      },
-    ],
-    address: {
-      label: 'Home',
-      recipientName: 'Sigma User',
-      phone: '+62 812 3456 7890',
-      fullAddress: 'Jl. Melati No. 12, Jakarta Selatan',
-      city: 'DKI Jakarta',
-      postalCode: '12140',
-    },
-    paymentMethod: { id: 'qris', label: 'QRIS', group: 'QRIS' },
-    subtotal: 2150000,
-    shipping: 25000,
-    total: 2175000,
-  },
-]
+export const useOrderStore = create((set, get) => ({
+  orders: [],
+  adminOrders: [],
+  isLoading: false,
+  error: null,
 
-function generateOrderNumber(existingCount) {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  const seq = String(existingCount + 1).padStart(3, '0')
-  return `AV-${y}${m}${d}-${seq}`
-}
+  fetchOrders: async (status = null) => {
+    set({ isLoading: true, error: null })
+    try {
+      const params = { limit: 50 }
+      if (status && status !== 'ALL') params.status = status
+      const { data } = await api.get('/orders', { params })
+      const list = Array.isArray(data?.data) ? data.data.map(normalizeOrder) : []
+      set({ orders: list, isLoading: false })
+      return list
+    } catch (err) {
+      set({ error: getApiErrorMessage(err), isLoading: false })
+      return []
+    }
+  },
 
-export const useOrderStore = create(
-  persist(
-    (set, get) => ({
-      orders: INITIAL_ORDERS,
-      createOrder: ({ user, items, address, paymentMethod, subtotal, shipping = SHIPPING_FEE }) => {
-        const orderNumber = generateOrderNumber(get().orders.length)
-        const total = subtotal + shipping
-        const newOrder = {
-          id: orderNumber,
-          orderNumber,
-          userId: user?.id || 'guest',
-          customerName: user?.name || 'Customer',
-          status: 'PENDING',
-          createdAt: new Date().toISOString(),
-          items: items.map((item) => ({ ...item })),
-          address: { ...address },
-          paymentMethod: { ...paymentMethod },
-          subtotal,
-          shipping,
-          total,
-        }
-        set((state) => ({ orders: [newOrder, ...state.orders] }))
-        return newOrder
-      },
-      cancelOrder: (id) =>
-        set((state) => ({
-          orders: state.orders.map((o) =>
-            o.id === id && o.status === 'PENDING'
-              ? { ...o, status: 'CANCELLED' }
-              : o,
-          ),
-        })),
-      updateOrderStatus: (id, nextStatus) =>
-        set((state) => ({
-          orders: state.orders.map((o) =>
-            o.id === id ? { ...o, status: nextStatus } : o,
-          ),
-        })),
-      getById: (id) => get().orders.find((o) => o.id === id) || null,
-    }),
-    {
-      name: 'actionverse-orders',
-    },
-  ),
-)
+  fetchOrderById: async (orderId) => {
+    try {
+      const { data } = await api.get(`/orders/${orderId}`)
+      const order = normalizeOrder(data?.data)
+      if (order) {
+        set((state) => {
+          const exists = state.orders.some((o) => String(o.id) === String(order.id))
+          return {
+            orders: exists
+              ? state.orders.map((o) => (String(o.id) === String(order.id) ? order : o))
+              : [order, ...state.orders],
+          }
+        })
+      }
+      return order
+    } catch {
+      return null
+    }
+  },
+
+  fetchAdminOrders: async (params = {}) => {
+    set({ isLoading: true, error: null })
+    try {
+      const { data } = await api.get('/admin/orders', {
+        params: { limit: 100, ...params },
+        useAdminToken: true,
+      })
+      const list = Array.isArray(data?.data) ? data.data.map(normalizeOrder) : []
+      set({ adminOrders: list, isLoading: false })
+      return list
+    } catch (err) {
+      set({ error: getApiErrorMessage(err), isLoading: false })
+      return []
+    }
+  },
+
+  createOrder: async ({ addressId, paymentMethod }) => {
+    const pmCode =
+      typeof paymentMethod === 'string'
+        ? paymentMethod
+        : paymentMethod?.code || paymentMethod?.id || 'COD'
+
+    const { data } = await api.post('/orders/checkout', {
+      addressId,
+      paymentMethod: pmCode,
+    })
+    const created = normalizeOrder(data?.data)
+    set((state) => ({ orders: [created, ...state.orders] }))
+    return created
+  },
+
+  cancelOrder: async (id) => {
+    try {
+      const { data } = await api.patch(`/orders/${id}/cancel`)
+      const updated = normalizeOrder(data?.data)
+      set((state) => ({
+        orders: state.orders.map((o) => (String(o.id) === String(id) ? updated : o)),
+      }))
+      return { ok: true, order: updated }
+    } catch (err) {
+      return { ok: false, error: getApiErrorMessage(err, 'Gagal membatalkan pesanan.') }
+    }
+  },
+
+  updateOrderStatus: async (id, nextStatus) => {
+    try {
+      const { data } = await api.patch(
+        `/admin/orders/${id}/status`,
+        { status: nextStatus },
+        { useAdminToken: true },
+      )
+      const updated = normalizeOrder(data?.data)
+      set((state) => ({
+        adminOrders: state.adminOrders.map((o) =>
+          String(o.id) === String(id) ? updated : o,
+        ),
+        orders: state.orders.map((o) =>
+          String(o.id) === String(id) ? updated : o,
+        ),
+      }))
+      return { ok: true, order: updated }
+    } catch (err) {
+      return { ok: false, error: getApiErrorMessage(err, 'Gagal memperbarui status pesanan.') }
+    }
+  },
+
+  getById: (id) =>
+    get().orders.find((o) => String(o.id) === String(id) || o.orderNumber === String(id)) ||
+    null,
+
+  clear: () => set({ orders: [] }),
+}))
