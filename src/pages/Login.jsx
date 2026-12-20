@@ -29,6 +29,7 @@ export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
   const login = useAuthStore((s) => s.login)
+  const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle)
   const pushToast = useToastStore((s) => s.push)
 
   const redirectTo = location.state?.from?.pathname
@@ -68,6 +69,27 @@ export default function Login() {
       variant: 'success',
       title: 'Berhasil masuk',
       message: `Selamat datang kembali, ${res.user.name}!`,
+    })
+    if (res.user?.role === 'ADMIN') {
+      navigate('/admin', { replace: true })
+    } else {
+      navigate(redirectTo, { replace: true })
+    }
+  }
+
+  const handleGoogleCredential = async (idToken) => {
+    setFormError('')
+    setIsSubmitting(true)
+    const res = await loginWithGoogle({ idToken })
+    setIsSubmitting(false)
+    if (!res.ok) {
+      setFormError(res.error)
+      return
+    }
+    pushToast({
+      variant: 'success',
+      title: 'Berhasil masuk dengan Google',
+      message: `Selamat datang, ${res.user.name}!`,
     })
     if (res.user?.role === 'ADMIN') {
       navigate('/admin', { replace: true })
@@ -183,7 +205,9 @@ export default function Login() {
 
           <GoogleSignInButton
             label="Continue with Google"
+            mode="signin"
             disabled={isSubmitting}
+            onCredential={handleGoogleCredential}
             onClick={() =>
               pushToast({
                 variant: 'info',

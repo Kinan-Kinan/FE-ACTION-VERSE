@@ -15,6 +15,7 @@ export default function Register() {
   const navigate = useNavigate()
   const location = useLocation()
   const register = useAuthStore((s) => s.register)
+  const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle)
   const pushToast = useToastStore((s) => s.push)
 
   const redirectTo = location.state?.from?.pathname
@@ -52,6 +53,23 @@ export default function Register() {
     pushToast({
       variant: 'success',
       title: 'Akun berhasil dibuat',
+      message: `Selamat bergabung, ${res.user.name}!`,
+    })
+    navigate(redirectTo, { replace: true })
+  }
+
+  const handleGoogleCredential = async (idToken) => {
+    setFormError('')
+    setIsSubmitting(true)
+    const res = await loginWithGoogle({ idToken })
+    setIsSubmitting(false)
+    if (!res.ok) {
+      setFormError(res.error)
+      return
+    }
+    pushToast({
+      variant: 'success',
+      title: 'Berhasil masuk dengan Google',
       message: `Selamat bergabung, ${res.user.name}!`,
     })
     navigate(redirectTo, { replace: true })
@@ -139,7 +157,9 @@ export default function Register() {
 
           <GoogleSignInButton
             label="Sign up with Google"
+            mode="signup"
             disabled={isSubmitting}
+            onCredential={handleGoogleCredential}
             onClick={() =>
               pushToast({
                 variant: 'info',

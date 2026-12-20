@@ -116,6 +116,34 @@ export const useAuthStore = create(
         }
       },
 
+      loginWithGoogle: async ({ idToken }) => {
+        try {
+          const { data } = await api.post('/auth/google', { idToken })
+          const payload = data?.data || {}
+          const publicUser = toPublicUser(payload.user)
+          if (payload.token) {
+            localStorage.setItem(CUSTOMER_TOKEN_KEY, payload.token)
+            if (publicUser?.role === 'ADMIN') {
+              localStorage.setItem(ADMIN_TOKEN_KEY, payload.token)
+              set({
+                user: publicUser,
+                isAuthenticated: true,
+                adminUser: publicUser,
+                isAdminAuthenticated: true,
+              })
+              return { ok: true, user: publicUser }
+            }
+          }
+          set({ user: publicUser, isAuthenticated: true })
+          return { ok: true, user: publicUser }
+        } catch (err) {
+          return {
+            ok: false,
+            error: getApiErrorMessage(err, 'Login dengan Google gagal.'),
+          }
+        }
+      },
+
       updateProfile: async ({ name, phone }) => {
         const current = get().user
         if (!current) return { ok: false, error: 'Pengguna belum masuk.' }

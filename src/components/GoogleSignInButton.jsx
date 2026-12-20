@@ -1,8 +1,84 @@
+import { useEffect, useRef, useState } from 'react'
+
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim()
+
+/**
+ * Komponen Google Sign-In terintegrasi dengan Google Identity Services (`gsi/client`).
+ * - Jika `VITE_GOOGLE_CLIENT_ID` terisi, otomatis merender tombol resmi Google yang
+ *   membuka popup pilih akun dan mengembalikan `idToken` (JWT credential) ke `onCredential`.
+ * - Jika belum dikonfigurasi, menampilkan tombol fallback yang memanggil `onClick`.
+ */
 export default function GoogleSignInButton({
   label = 'Continue with Google',
+  mode = 'signin', // 'signin' | 'signup'
   disabled = false,
+  onCredential,
   onClick,
 }) {
+  const containerRef = useRef(null)
+  const callbackRef = useRef(onCredential)
+  const [gsiReady, setGsiReady] = useState(false)
+
+  useEffect(() => {
+    callbackRef.current = onCredential
+  }, [onCredential])
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return
+
+    let cancelled = false
+    let attempts = 0
+
+    const initGsi = () => {
+      if (cancelled) return
+      const googleId = window.google?.accounts?.id
+      if (!googleId || !containerRef.current) {
+        if (attempts < 25) {
+          attempts += 1
+          setTimeout(initGsi, 200)
+        }
+        return
+      }
+
+      googleId.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (response) => {
+          if (response?.credential && callbackRef.current) {
+            callbackRef.current(response.credential)
+          }
+        },
+      })
+
+      containerRef.current.innerHTML = ''
+      const width = Math.min(400, containerRef.current.offsetWidth || 360)
+      googleId.renderButton(containerRef.current, {
+        theme: 'outline',
+        size: 'large',
+        shape: 'rectangular',
+        text: mode === 'signup' ? 'signup_with' : 'continue_with',
+        width,
+        logo_alignment: 'center',
+      })
+      setGsiReady(true)
+    }
+
+    initGsi()
+    return () => {
+      cancelled = true
+    }
+  }, [mode])
+
+  if (GOOGLE_CLIENT_ID) {
+    return (
+      <div className={disabled ? 'pointer-events-none opacity-60' : ''}>
+        <div ref={containerRef} className="flex w-full justify-center" />
+        {!gsiReady && (
+          <div className="h-10 w-full animate-pulse rounded-av-sm bg-surface-soft" />
+        )}
+      </div>
+    )
+  }
+
   return (
     <button
       type="button"
