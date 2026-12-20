@@ -70,11 +70,11 @@ export default function Profile() {
       })
       return
     }
-    if (file.size > 2 * 1024 * 1024) {
+    if (file.size > 1 * 1024 * 1024) {
       pushToast({
         variant: 'error',
         title: 'Ukuran terlalu besar',
-        message: 'Ukuran foto profil maksimal 2 MB.',
+        message: 'Ukuran foto profil maksimal 1 MB.',
       })
       return
     }
@@ -177,7 +177,7 @@ export default function Profile() {
               </Button>
             )}
             <p className="w-full text-caption text-ink-muted">
-              Format JPG, PNG, atau WEBP (maks. 2 MB).
+              Format JPG, PNG, atau WEBP (maks. 1 MB).
             </p>
           </div>
         </div>

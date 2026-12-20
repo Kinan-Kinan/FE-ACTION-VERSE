@@ -299,12 +299,25 @@ export default function AdminPromos() {
             />
             <div>
               <label className="mb-1 block text-caption font-semibold">
-                Atau Upload Gambar Banner (JPG/PNG/WEBP, maks. 3 MB)
+                Atau Upload Gambar Banner (JPG/PNG/WEBP, maks. 1 MB)
               </label>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => setImageFile(e.target.files?.[0] || null)}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null
+                  if (file && file.size > 1 * 1024 * 1024) {
+                    pushToast({
+                      variant: 'error',
+                      title: 'Ukuran terlalu besar',
+                      message: 'Ukuran gambar banner maksimal 1 MB.',
+                    })
+                    e.target.value = ''
+                    setImageFile(null)
+                    return
+                  }
+                  setImageFile(file)
+                }}
                 className="text-caption"
               />
             </div>

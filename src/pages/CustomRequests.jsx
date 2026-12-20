@@ -68,7 +68,7 @@ export default function CustomRequests() {
     let skipped = 0
     for (const f of picked) {
       if (files.length + valid.length >= 5) break
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type) || f.size > 3 * 1024 * 1024) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type) || f.size > 1 * 1024 * 1024) {
         skipped++
         continue
       }
@@ -79,7 +79,7 @@ export default function CustomRequests() {
       pushToast({
         variant: 'error',
         title: 'Beberapa file dilewati',
-        message: 'Gunakan JPG/PNG/WEBP maksimal 3 MB (maks. 5 foto).',
+        message: 'Gunakan JPG/PNG/WEBP maksimal 1 MB (maks. 5 foto).',
       })
     }
   }
@@ -268,7 +268,7 @@ export default function CustomRequests() {
 
           <div>
             <label className="mb-1.5 block text-caption font-semibold text-ink-base">
-              Gambar Referensi ({files.length}/5 — opsional, maks. 3 MB/foto)
+              Gambar Referensi ({files.length}/5 — opsional, maks. 1 MB/foto)
             </label>
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-av-sm border border-dashed border-brand-rose/50 bg-surface-soft/50 px-4 py-2 text-body-sm font-medium text-brand-rose hover:bg-surface-soft">
               <Upload className="h-4 w-4" />
